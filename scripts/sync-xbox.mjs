@@ -20,7 +20,7 @@ const LANGUAGE = 'es-MX';
 const CURRENCY = 'MXN';
 const BATCH_SIZE = 20;
 const ITEMS_PER_LIST = 100;
-const MAX_TOTAL_BIGIDS = 350;
+const MAX_TOTAL_BIGIDS = 500;
 
 const RECO_LISTS = [
   {
@@ -330,7 +330,16 @@ async function collectBigIds() {
   const uniqueIds = new Set();
   const knownGamePassIds = new Set();
 
-  // 1. Fuentes Microsoft Reco (Ofertas y Más vendidos)
+  // 1. Semilla prioritaria de grandes éxitos y Xbox Play Anywhere en MX
+  for (const rawId of FEATURED_SEED_BIGIDS) {
+    const id = rawId.trim().toUpperCase();
+    if (id) uniqueIds.add(id);
+  }
+  console.log(
+    `Semilla prioritaria Xbox MX cargada (${uniqueIds.size} títulos clave).`
+  );
+
+  // 2. Fuentes Microsoft Reco (si siguen activas en la red del runner)
   for (const list of RECO_LISTS) {
     try {
       console.log(`Consultando ${list.name}...`);
@@ -338,41 +347,42 @@ async function collectBigIds() {
       const items = Array.isArray(payload?.Items) ? payload.Items : [];
       let added = 0;
       for (const item of items) {
-        const id = typeof item?.Id === 'string' ? item.Id.trim().toUpperCase() : '';
-        if (id) {
-          if (!uniqueIds.has(id)) added++;
-          uniqueIds.add(id);
-        }
-      }
-      console.log(`  -> Recibidos ${items.length} elementos (${added} nuevos bigIds).`);
-    } catch (error) {
-      console.warn(
-        `  [AVISO] No se pudo consultar ${list.name}: ${formatErrorDetail(error)}`
-      );
-    }
-  }
-
-  // 2. Fuentes oficiales Microsoft Catalog SIGL v2 (Consola + PC / Play Anywhere)
-  for (const list of CATALOG_SIGL_LISTS) {
-    try {
-      console.log(`Consultando ${list.name}...`);
-      const payload = await fetchJsonWithRetry(list.url);
-      const entries = Array.isArray(payload) ? payload : [];
-      let added = 0;
-      for (const entry of entries) {
-        const id = typeof entry?.id === 'string' ? entry.id.trim().toUpperCase() : '';
-        if (!id) continue;
-        if (list.marksGamePass) {
-          knownGamePassIds.add(id);
-        }
-        if (uniqueIds.size < MAX_TOTAL_BIGIDS && !uniqueIds.has(id)) {
+        const id =
+          typeof item?.Id === 'string' ? item.Id.trim().toUpperCase() : '';
+        if (id && !uniqueIds.has(id)) {
           uniqueIds.add(id);
           added++;
         }
       }
       console.log(
-        `  -> Catálogo recibido (${entries.length} registros, ${added} nuevos bigIds agregados).`
+        `  -> Recibidos ${items.length} elementos (${added} nuevos bigIds).`
       );
+    } catch (error) {
+      console.warn(
+        `  [AVISO] ${list.name} no disponible (${formatErrorDetail(error)}), continuando con catálogos oficiales.`
+      );
+    }
+  }
+
+  // 3. Catálogos públicos oficiales Microsoft SIGL v2 (Consola + PC / Play Anywhere)
+  const siglPools = [];
+  for (const list of CATALOG_SIGL_LISTS) {
+    try {
+      console.log(`Consultando ${list.name}...`);
+      const payload = await fetchJsonWithRetry(list.url);
+      const entries = Array.isArray(payload) ? payload : [];
+      const ids = [];
+      for (const entry of entries) {
+        const id =
+          typeof entry?.id === 'string' ? entry.id.trim().toUpperCase() : '';
+        if (!id) continue;
+        if (list.marksGamePass) {
+          knownGamePassIds.add(id);
+        }
+        ids.push(id);
+      }
+      siglPools.push(ids);
+      console.log(`  -> Catálogo recibido (${ids.length} juegos válidos).`);
     } catch (error) {
       console.warn(
         `  [AVISO] No se pudo consultar ${list.name}: ${formatErrorDetail(error)}`
@@ -380,18 +390,32 @@ async function collectBigIds() {
     }
   }
 
-  // 3. Semilla curada de juegos populares y Play Anywhere en Xbox México
-  let seedAdded = 0;
-  for (const rawId of FEATURED_SEED_BIGIDS) {
-    const id = rawId.trim().toUpperCase();
-    if (!uniqueIds.has(id)) {
-      uniqueIds.add(id);
-      seedAdded++;
+  // Intercalar y muestrear de la A a la Z entre Consola y PC/Play Anywhere
+  const maxPoolLen = Math.max(0, ...siglPools.map((pool) => pool.length));
+  const interleaved = [];
+  for (let i = 0; i < maxPoolLen; i++) {
+    for (const pool of siglPools) {
+      if (i < pool.length) interleaved.push(pool[i]);
     }
   }
-  console.log(
-    `Semilla curada Xbox MX verificada (+${seedAdded} bigIds prioritarios).`
-  );
+
+  const remainingSlots = Math.max(0, MAX_TOTAL_BIGIDS - uniqueIds.size);
+  if (remainingSlots > 0 && interleaved.length > 0) {
+    const step = Math.max(1, interleaved.length / remainingSlots);
+    for (
+      let cursor = 0;
+      cursor < interleaved.length && uniqueIds.size < MAX_TOTAL_BIGIDS;
+      cursor += step
+    ) {
+      const id = interleaved[Math.floor(cursor)];
+      if (id) uniqueIds.add(id);
+    }
+    // Completar huecos restantes por si hubo duplicados entre Consola y PC
+    for (const id of interleaved) {
+      if (uniqueIds.size >= MAX_TOTAL_BIGIDS) break;
+      uniqueIds.add(id);
+    }
+  }
 
   return {
     bigIds: Array.from(uniqueIds).slice(0, MAX_TOTAL_BIGIDS),

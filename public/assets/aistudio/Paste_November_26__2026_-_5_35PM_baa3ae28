@@ -1,0 +1,359 @@
+Run node scripts/sync-xbox.mjs
+=====================================================
+XDeals MX - Inicio de sincronización Xbox México (MXN)
+Fecha UTC: 2026-11-26T23:33:48.909Z
+=====================================================
+Consultando Microsoft Reco - Ofertas (Deal)...
+  [AVISO] No se pudo consultar Microsoft Reco - Ofertas (Deal): fetch failed ([ECONNREFUSED] connect ECONNREFUSED 0.0.0.0:443)
+Consultando Microsoft Reco - Más vendidos (TopPaid)...
+  [AVISO] No se pudo consultar Microsoft Reco - Más vendidos (TopPaid): fetch failed ([ECONNREFUSED] connect ECONNREFUSED 0.0.0.0:443)
+Consultando Catálogo Game Pass Consola MX...
+  -> Catálogo recibido (624 registros, 350 nuevos bigIds agregados).
+Consultando Catálogo Game Pass PC / Play Anywhere MX...
+  -> Catálogo recibido (516 registros, 0 nuevos bigIds agregados).
+Semilla curada Xbox MX verificada (+28 bigIds prioritarios).
+Total de bigIds únicos por consultar en DisplayCatalog MX: 350 (Game Pass detectados: 811)
+Procesando lote 1/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (33 Immortals): permission denied for table games
+  [ERROR producto] Error al guardar en games (A Game About Digging A Hole™): permission denied for table games
+  [ERROR producto] Error al guardar en games (A Way Out): permission denied for table games
+  [ERROR producto] Error al guardar en games (Abiotic Factor): permission denied for table games
+  [ERROR producto] Error al guardar en games (Absolum): permission denied for table games
+  [ERROR producto] Error al guardar en games (Abyssus): permission denied for table games
+  [ERROR producto] Error al guardar en games (Aerial_Knights DropShot): permission denied for table games
+  [ERROR producto] Error al guardar en games (Age of Empires II: Definitive Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Age of Empires IV: Edición de Aniversario): permission denied for table games
+  [ERROR producto] Error al guardar en games (Age of Mythology: Retold): permission denied for table games
+  [ERROR producto] Error al guardar en games (Alice: Madness Returns): permission denied for table games
+  [ERROR producto] Error al guardar en games (Aliens: Dark Descent): permission denied for table games
+  [ERROR producto] Error al guardar en games (Among Us): permission denied for table games
+  [ERROR producto] Error al guardar en games (ANNO : Mutationem): permission denied for table games
+  [ERROR producto] Error al guardar en games (Anno 1800™ edición de consola): permission denied for table games
+  [ERROR producto] Error al guardar en games (Aphelion): permission denied for table games
+  [ERROR producto] Error al guardar en games (ARK: Survival Ascended): permission denied for table games
+  [ERROR producto] Error al guardar en games (ARK: Ultimate Survivor Edition): permission denied for table games
+Procesando lote 2/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Army of Two™): permission denied for table games
+  [ERROR producto] Error al guardar en games (As Dusk Falls): permission denied for table games
+  [ERROR producto] Error al guardar en games (Ascend to ZERO): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Chronicles – Trilogy): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed IV Black Flag): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Odyssey): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Origins): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Syndicate): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Unity): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed Valhalla): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® Chronicles: China): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® Chronicles: India): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® Chronicles: Russia): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® III Remastered): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® Mirage): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin's Creed® The Ezio Collection): permission denied for table games
+  [ERROR producto] Error al guardar en games (Assassin’s Creed® Rogue Remastered): permission denied for table games
+  [ERROR producto] Error al guardar en games (ASTRONEER): permission denied for table games
+  [ERROR producto] Error al guardar en games (Avatar: Frontiers of Pandora™): permission denied for table games
+Procesando lote 3/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Avowed Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Baches y Cachivaches): permission denied for table games
+  [ERROR producto] Error al guardar en games (Balatro): permission denied for table games
+  [ERROR producto] Error al guardar en games (Baldur's Gate and Baldur's Gate II: Enhanced Editions): permission denied for table games
+  [ERROR producto] Error al guardar en games (BALL x PIT): permission denied for table games
+  [ERROR producto] Error al guardar en games (Banishers: Ghosts of New Eden): permission denied for table games
+  [ERROR producto] Error al guardar en games (Banjo-Kazooie): permission denied for table games
+  [ERROR producto] Error al guardar en games (Banjo-Tooie): permission denied for table games
+  [ERROR producto] Error al guardar en games (Batman™: Arkham Knight): permission denied for table games
+  [ERROR producto] Error al guardar en games (Battlefield 4): permission denied for table games
+  [ERROR producto] Error al guardar en games (Battlefield™ 1 Revolution): permission denied for table games
+  [ERROR producto] Error al guardar en games (Battlefield™ 2042 para Xbox One): permission denied for table games
+  [ERROR producto] Error al guardar en games (Battlefield™ 6): permission denied for table games
+  [ERROR producto] Error al guardar en games (Battletoads): permission denied for table games
+  [ERROR producto] Error al guardar en games (Beast of Reincarnation): permission denied for table games
+  [ERROR producto] Error al guardar en games (Beastro): permission denied for table games
+Procesando lote 4/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Beatdown City Survivors): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bejeweled 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bejeweled 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Ben 10: Power Trip): permission denied for table games
+  [ERROR producto] Error al guardar en games (Black Jacket): permission denied for table games
+  [ERROR producto] Error al guardar en games (BLACK™): permission denied for table games
+  [ERROR producto] Error al guardar en games (BlazBlue Entropy Effect X): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bleeding Edge): permission denied for table games
+  [ERROR producto] Error al guardar en games (BLiNX: The Time Sweeper): permission denied for table games
+  [ERROR producto] Error al guardar en games (Blood Dungeon): permission denied for table games
+  [ERROR producto] Error al guardar en games (Blue Prince): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bluey: El Videojuego): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bluey's Happy Snaps): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bob Esponja™: El juego de Patricio Estrella): permission denied for table games
+  [ERROR producto] Error al guardar en games (Bounty Star): permission denied for table games
+  [ERROR producto] Error al guardar en games (Brews & Bastards): permission denied for table games
+  [ERROR producto] Error al guardar en games (Broken Age): permission denied for table games
+  [ERROR producto] Error al guardar en games (Brotato): permission denied for table games
+  [ERROR producto] Error al guardar en games (Brütal Legend): permission denied for table games
+Procesando lote 5/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Buckshot Roulette): permission denied for table games
+  [ERROR producto] Error al guardar en games (Burnout™ Paradise Remastered): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Black Ops 6 - Lote Multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Black Ops 7 - Lote Multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Black Ops Cold War - Lote Multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Modern Warfare® - Edición Estándar Digital): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Modern Warfare® II - Lote multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Modern Warfare® III - Lote Multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of Duty®: Vanguard - Edición Estándar): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call Of Duty®: Vanguard - Lote Multigeneración): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of the Elder Gods): permission denied for table games
+  [ERROR producto] Error al guardar en games (Call of the Wild: The Angler™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Car Mechanic Simulator 2021): permission denied for table games
+  [ERROR producto] Error al guardar en games (Chained Beasts): permission denied for table games
+  [ERROR producto] Error al guardar en games (Child of Light): permission denied for table games
+  [ERROR producto] Error al guardar en games (Chivalry 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Cities: Skylines - Remastered): permission denied for table games
+  [ERROR producto] Error al guardar en games (Cities: Skylines - Xbox One Edition): permission denied for table games
+Procesando lote 6/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Clone Drone in the Danger Zone): permission denied for table games
+  [ERROR producto] Error al guardar en games (CloverPit): permission denied for table games
+  [ERROR producto] Error al guardar en games (Colección de arcade de Blizzard®): permission denied for table games
+  [ERROR producto] Error al guardar en games (Conker: Live and Reloaded): permission denied for table games
+  [ERROR producto] Error al guardar en games (Construction Simulator): permission denied for table games
+  [ERROR producto] Error al guardar en games (Contrast): permission denied for table games
+  [ERROR producto] Error al guardar en games (Control): permission denied for table games
+  [ERROR producto] Error al guardar en games (Control Ultimate Edition - Xbox Series X|S): permission denied for table games
+  [ERROR producto] Error al guardar en games (Cooking Simulator): permission denied for table games
+  [ERROR producto] Error al guardar en games (Costume Quest): permission denied for table games
+  [ERROR producto] Error al guardar en games (Costume Quest 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crackdown 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crash Bandicoot™ 4: It’s About Time): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crash Bandicoot™ N. Sane Trilogy): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crashout Crew): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crash™ Team Racing Nitro-Fueled): permission denied for table games
+  [ERROR producto] Error al guardar en games (Cricket 26 - The Official Game of the Ashes): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crimson Skies®: High Road to Revenge™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crysis): permission denied for table games
+  [ERROR producto] Error al guardar en games (Crysis 2): permission denied for table games
+Procesando lote 7/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Dante's Inferno™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Date Everything!): permission denied for table games
+  [ERROR producto] Error al guardar en games (DayZ): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead by Daylight): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Island 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Space): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Space (2008)): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Space™ 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Space™ 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dead Space™ Ignition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Death Howl): permission denied for table games
+  [ERROR producto] Error al guardar en games (DEATH STRANDING DIRECTOR'S CUT): permission denied for table games
+  [ERROR producto] Error al guardar en games (DEATHLOOP): permission denied for table games
+  [ERROR producto] Error al guardar en games (Deep Dish Dungeon): permission denied for table games
+  [ERROR producto] Error al guardar en games (Denshattack!): permission denied for table games
+  [ERROR producto] Error al guardar en games (Descenders): permission denied for table games
+  [ERROR producto] Error al guardar en games (Descenders Next (Versión preliminar del juego)): permission denied for table games
+Procesando lote 8/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Diablo® IV - Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dice A Million): permission denied for table games
+  [ERROR producto] Error al guardar en games (DIRT 5): permission denied for table games
+  [ERROR producto] Error al guardar en games (DiRT Rally 2.0): permission denied for table games
+  [ERROR producto] Error al guardar en games (Disco Elysium - The Final Cut): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dishonored 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dishonored® Definitive Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dishonored®: La muerte del Forastero™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Disney Dreamlight Valley): permission denied for table games
+  [ERROR producto] Error al guardar en games (Disneyland Adventures): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dodo Duckie): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dome Keeper): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM + DOOM II): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM 64): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM Eternal Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (DOOM: The Dark Ages): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dragon Age: Origins): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dragon Age™ 2): permission denied for table games
+Procesando lote 9/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Dragon Age™: Inquisition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dragon Age™: The Veilguard): permission denied for table games
+  [ERROR producto] Error al guardar en games (DreamWorks La casa de muñecas de Gabby: Listos para la fiesta): permission denied for table games
+  [ERROR producto] Error al guardar en games (DREDGE): permission denied for table games
+  [ERROR producto] Error al guardar en games (Drop Duchy - Complete Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Dune: Awakening): permission denied for table games
+  [ERROR producto] Error al guardar en games (EA SPORTS™ College Football 26): permission denied for table games
+  [ERROR producto] Error al guardar en games (EA SPORTS™ Madden NFL 26): permission denied for table games
+  [ERROR producto] Error al guardar en games (EA SPORTS™ PGA TOUR™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Easy Delivery Co.): permission denied for table games
+  [ERROR producto] Error al guardar en games (Echo Generation 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Echo Weaver): permission denied for table games
+  [ERROR producto] Error al guardar en games (Edición del Juego del Año de Gears 5): permission denied for table games
+  [ERROR producto] Error al guardar en games (Egging On): permission denied for table games
+Procesando lote 10/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Elite Dangerous Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Escape Academy 2: Back 2 School): permission denied for table games
+  [ERROR producto] Error al guardar en games (Escape Simulator): permission denied for table games
+  [ERROR producto] Error al guardar en games (Escape the Backrooms): permission denied for table games
+  [ERROR producto] Error al guardar en games (Eternal Strands): permission denied for table games
+  [ERROR producto] Error al guardar en games (F1® 25): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fable Anniversary): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fable II): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fable III): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fallout 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fallout 4): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fallout 76): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fallout: New Vegas): permission denied for table games
+  [ERROR producto] Error al guardar en games (Far Cry 3 Blood Dragon Classic Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (FAR CRY PRIMAL): permission denied for table games
+  [ERROR producto] Error al guardar en games (Far Cry® 4): permission denied for table games
+  [ERROR producto] Error al guardar en games (Far Cry® New Dawn): permission denied for table games
+Procesando lote 11/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (FARCRY 3 Classic Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (FARCRY 5): permission denied for table games
+  [ERROR producto] Error al guardar en games (FARCRY 6): permission denied for table games
+  [ERROR producto] Error al guardar en games (Farming Simulator 25): permission denied for table games
+  [ERROR producto] Error al guardar en games (FBC: Firebreak): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fe): permission denied for table games
+  [ERROR producto] Error al guardar en games (Feeding Frenzy): permission denied for table games
+  [ERROR producto] Error al guardar en games (Feeding Frenzy 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (FIGHT NIGHT CHAMPION): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY II): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY III): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY IV): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY V): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY VI): permission denied for table games
+  [ERROR producto] Error al guardar en games (FINAL FANTASY VII REMAKE INTERGRADE): permission denied for table games
+  [ERROR producto] Error al guardar en games (Firefighting Simulator: Ignite): permission denied for table games
+  [ERROR producto] Error al guardar en games (FixForce): permission denied for table games
+  [ERROR producto] Error al guardar en games (Football Manager 27 Console): permission denied for table games
+  [ERROR producto] Error al guardar en games (FOR HONOR - Standard Edition): permission denied for table games
+Procesando lote 12/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (For The King II): permission denied for table games
+  [ERROR producto] Error al guardar en games (Forever Ago): permission denied for table games
+  [ERROR producto] Error al guardar en games (Forza Horizon 5: Edición Estándar): permission denied for table games
+  [ERROR producto] Error al guardar en games (Forza Horizon 6 Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Forza Motorsport Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Frog Sqwad): permission denied for table games
+  [ERROR producto] Error al guardar en games (Fuzion Frenzy®): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gang Beasts): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War 4): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War: E-Day): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War: Judgment): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears of War: Reloaded): permission denied for table games
+  [ERROR producto] Error al guardar en games (Gears Tactics): permission denied for table games
+Procesando lote 13/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Generation Zero®): permission denied for table games
+  [ERROR producto] Error al guardar en games (Genesis Noir): permission denied for table games
+  [ERROR producto] Error al guardar en games (Ghostwire: Tokyo): permission denied for table games
+  [ERROR producto] Error al guardar en games (Goat Simulator 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Goat Simulator 3: Xbox One Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Grabbed by the Ghoulies™): permission denied for table games
+  [ERROR producto] Error al guardar en games (GRAVHOUNDS (Versión preliminar del juego)): permission denied for table games
+  [ERROR producto] Error al guardar en games (GRID Legends): permission denied for table games
+  [ERROR producto] Error al guardar en games (Grim Fandango Remastered): permission denied for table games
+  [ERROR producto] Error al guardar en games (Grounded): permission denied for table games
+  [ERROR producto] Error al guardar en games (Grounded 2 (Game Preview)): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hades): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hades II): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halls of Torment): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo 5: Guardians): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo Infinite): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo Wars 2: Standard Edition): permission denied for table games
+Procesando lote 14/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Halo Wars: Definitive Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo: Campaign Evolved - Edición Estándar): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo: Spartan Assault): permission denied for table games
+  [ERROR producto] Error al guardar en games (Halo: The Master Chief Collection): permission denied for table games
+  [ERROR producto] Error al guardar en games (Heavy Weapon): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hell is Us): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hellblade II: Senua's Saga): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hellblade: Senua's Sacrifice): permission denied for table games
+  [ERROR producto] Error al guardar en games (Herdling): permission denied for table games
+  [ERROR producto] Error al guardar en games (Heretic + Hexen): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hi-Fi RUSH): permission denied for table games
+  [ERROR producto] Error al guardar en games (High On Life): permission denied for table games
+  [ERROR producto] Error al guardar en games (High On Life 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hogwarts Legacy): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hollow Knight: Edición Corazón Vacío): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hollow Knight: Silksong): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hope in the City): permission denied for table games
+  [ERROR producto] Error al guardar en games (House Flipper): permission denied for table games
+  [ERROR producto] Error al guardar en games (Human Fall Flat): permission denied for table games
+  [ERROR producto] Error al guardar en games (Hungry Shark® World): permission denied for table games
+Procesando lote 15/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Immortals Fenyx Rising™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Immortals of Aveum™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Indiana Jones y el Gran Círculo): permission denied for table games
+  [ERROR producto] Error al guardar en games (INDIKA): permission denied for table games
+  [ERROR producto] Error al guardar en games (inKONBINI: One Store. Many Stories): permission denied for table games
+  [ERROR producto] Error al guardar en games (Inscryption): permission denied for table games
+  [ERROR producto] Error al guardar en games (INSIDE): permission denied for table games
+  [ERROR producto] Error al guardar en games (It Takes Two - Versión digital): permission denied for table games
+  [ERROR producto] Error al guardar en games (Jetpac Refuelled): permission denied for table games
+  [ERROR producto] Error al guardar en games (John Carpenter's Toxic Commando): permission denied for table games
+  [ERROR producto] Error al guardar en games (Joy Ride Turbo): permission denied for table games
+  [ERROR producto] Error al guardar en games (Junkster): permission denied for table games
+  [ERROR producto] Error al guardar en games (Jurassic World Evolution 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kabuto Park): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kameo): permission denied for table games
+  [ERROR producto] Error al guardar en games (Keeper): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kernel Hearts): permission denied for table games
+  [ERROR producto] Error al guardar en games (KILL IT WITH FIRE! 2): permission denied for table games
+Procesando lote 16/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (Killer Instinct: Anniversary Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kiln): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kingdom Come: Deliverance): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kingdom Come: Deliverance II): permission denied for table games
+  [ERROR producto] Error al guardar en games (Kingdom Two Crowns): permission denied for table games
+  [ERROR producto] Error al guardar en games (La fase mundial de Virtua Fighter 5 R.E.V.O.): permission denied for table games
+  [ERROR producto] Error al guardar en games (Legend of Mana): permission denied for table games
+  [ERROR producto] Error al guardar en games (Like a Dragon: Infinite Wealth): permission denied for table games
+  [ERROR producto] Error al guardar en games (Like a Dragon: Pirate Yakuza in Hawaii): permission denied for table games
+  [ERROR producto] Error al guardar en games (LIMBO): permission denied for table games
+  [ERROR producto] Error al guardar en games (Little Kitty, Big City): permission denied for table games
+  [ERROR producto] Error al guardar en games (Little Nightmares Enhanced Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Lost in Random™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Lost Records: Bloom & Rage): permission denied for table games
+  [ERROR producto] Error al guardar en games (Luna Abyss): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mad King Redemption): permission denied for table games
+Procesando lote 17/18 (20 productos)...
+  [ERROR producto] Error al guardar en games (MARVEL Cosmic Invasion): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mass Effect): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mass Effect 2): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mass Effect™ 3): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mass Effect™ Legendary Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (MASSIVE CHALICE): permission denied for table games
+  [ERROR producto] Error al guardar en games (MAVRIX by Matt Jones): permission denied for table games
+  [ERROR producto] Error al guardar en games (Max: The Curse of Brotherhood): permission denied for table games
+  [ERROR producto] Error al guardar en games (MechWarrior 5: Clans): permission denied for table games
+  [ERROR producto] Error al guardar en games (MechWarrior 5: Mercenaries): permission denied for table games
+  [ERROR producto] Error al guardar en games (Medal of Honor Airborne): permission denied for table games
+  [ERROR producto] Error al guardar en games (Medieval Dynasty): permission denied for table games
+  [ERROR producto] Error al guardar en games (Medieval Dynasty (Xbox One)): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mi Amiga, Peppa Pig): permission denied for table games
+  [ERROR producto] Error al guardar en games (Microsoft Flight Simulator (2020) Standard 40th Anniversary Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Microsoft Flight Simulator 2024 - Standard Edition): permission denied for table games
+  [ERROR producto] Error al guardar en games (Minecraft): permission denied for table games
+  [ERROR producto] Error al guardar en games (Minecraft Dungeons): permission denied for table games
+  [ERROR producto] Error al guardar en games (Minecraft Dungeons II): permission denied for table games
+Procesando lote 18/18 (10 productos)...
+  [ERROR producto] Error al guardar en games (Minecraft Legends): permission denied for table games
+  [ERROR producto] Error al guardar en games (Minishoot' Adventures): permission denied for table games
+  [ERROR producto] Error al guardar en games (MIO: Memories in Orbit): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mirror's Edge™): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mirror's Edge™ Catalyst): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mistfall Hunter): permission denied for table games
+  [ERROR producto] Error al guardar en games (Mixtape): permission denied for table games
+  [ERROR producto] Error al guardar en games (MONOPOLY Madness): permission denied for table games
+  [ERROR producto] Error al guardar en games (Monster Sanctuary): permission denied for table games
+=====================================================
+[ERROR] No se logró guardar ningún juego en Supabase. Revisa los logs anteriores.
+Resumen de sincronización Xbox MX:
+  Lotes procesados:         18
+  Productos recibidos:      350
+  Listados actualizados:    0
+  Con oferta activa:        0
+  Xbox Play Anywhere:       0
+  Cambios de precio nuevos: 0
+  Omitidos (sin precio):    37
+  Errores:                  313
+=====================================================
+Error: Process completed with exit code 1.

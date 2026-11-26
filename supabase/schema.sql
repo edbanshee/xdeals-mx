@@ -110,6 +110,11 @@ alter table public.games enable row level security;
 alter table public.store_listings enable row level security;
 alter table public.price_history enable row level security;
 
+-- Permisos explícitos de PostgreSQL (necesarios junto con RLS en proyectos nuevos)
+grant usage on schema public to anon, authenticated, service_role;
+grant select on table public.games, public.store_listings, public.price_history to anon, authenticated;
+grant all privileges on table public.games, public.store_listings, public.price_history to service_role;
+
 -- Políticas de lectura pública
 drop policy if exists "Lectura publica de games" on public.games;
 create policy "Lectura publica de games"
