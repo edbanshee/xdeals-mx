@@ -1,10 +1,12 @@
 /**
  * XDeals MX - Recolector automático de precios de Xbox México (MXN)
  *
- * Consulta las APIs públicas de Microsoft Store para el mercado MX (es-MX),
- * detecta compatibilidad con Xbox Play Anywhere y Game Pass, actualiza
- * `games` y `store_listings` en Supabase y registra entradas en `price_history`
- * únicamente cuando el precio cambia respecto al último registro guardado.
+ * Obtiene `bigIds` combinando múltiples fuentes oficiales de Microsoft Store
+ * (Reco Deal/TopPaid, Catálogo oficial Game Pass Console/PC SIGL v2 y catálogo
+ * curado de títulos populares/Play Anywhere), consulta metadatos y precios reales
+ * en MXN en `displaycatalog.mp.microsoft.com/v7.0/products`, detecta Xbox Play
+ * Anywhere y Game Pass, actualiza `games` y `store_listings` en Supabase y guarda
+ * `price_history` únicamente cuando el precio cambia.
  *
  * Variables de entorno requeridas:
  *   SUPABASE_URL (o VITE_SUPABASE_URL)
@@ -18,23 +20,90 @@ const LANGUAGE = 'es-MX';
 const CURRENCY = 'MXN';
 const BATCH_SIZE = 20;
 const ITEMS_PER_LIST = 100;
+const MAX_TOTAL_BIGIDS = 350;
 
 const RECO_LISTS = [
   {
-    name: 'Ofertas (Deal)',
-    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/Deal?Market=${MARKET}&Language=${LANGUAGE}&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
+    name: 'Microsoft Reco - Ofertas (Deal)',
+    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/Deal?Market=${MARKET}&Language=es&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
   },
   {
-    name: 'Más vendidos (TopPaid)',
-    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/TopPaid?Market=${MARKET}&Language=${LANGUAGE}&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
+    name: 'Microsoft Reco - Más vendidos (TopPaid)',
+    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/TopPaid?Market=${MARKET}&Language=es&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
   },
+];
+
+// Catálogos públicos oficiales de Microsoft (SIGL v2) en México
+const CATALOG_SIGL_LISTS = [
+  {
+    name: 'Catálogo Game Pass Consola MX',
+    url: `https://catalog.gamepass.com/sigls/v2?id=f6f1f99f-9b49-4ccd-b3bf-4d9767a77f5e&language=es-mx&market=${MARKET}`,
+    marksGamePass: true,
+  },
+  {
+    name: 'Catálogo Game Pass PC / Play Anywhere MX',
+    url: `https://catalog.gamepass.com/sigls/v2?id=fdd9e2a7-0fee-49f6-ad69-4354098401ff&language=es-mx&market=${MARKET}`,
+    marksGamePass: true,
+  },
+];
+
+// Lista base de grandes éxitos y títulos clave de Xbox Play Anywhere en MX
+// Garantiza cobertura de los juegos más buscados incluso si Reco falla temporalmente.
+const FEATURED_SEED_BIGIDS = [
+  '9NKX70BBCDRN', // Forza Horizon 5
+  '9NP1P1WFS0LB', // Halo Infinite (Campaña)
+  '9P8DL6W0JBB8', // Hades
+  '9MW9469V91LM', // Hollow Knight: Voidheart Edition
+  '9P3J32CTXLRZ', // Elden Ring
+  'BX3M8L83BBRW', // Cyberpunk 2077
+  '9NJRX71M5X9P', // Cuphead
+  '9P2N57MC619K', // Sea of Thieves
+  '9NKK6Z0K3RH2', // Persona 3 Reload
+  '9N7JCPPCPN37', // Resident Evil 4
+  '9NCJSXWWTPMT', // Starfield
+  '9NFTC552K3GJ', // Hi-Fi RUSH
+  '9P4X1256R84R', // Lies of P
+  '9N8CD0XZKLP4', // Ori and the Will of the Wisps
+  '9NB722193X22', // Psychonauts 2
+  'C2KDNLT2H7DM', // Gears 5
+  '9PLKVSWR299F', // Forza Motorsport
+  '9PJTHrnWR6BF', // Grounded
+  '9P923G32248P', // Pentiment
+  'C3D891Z6TNQM', // Stardew Valley
+  'BQSCNS1T8PHQ', // Dead Cells
+  '9N1VP62F05N6', // Monster Hunter Rise
+  '9N779F1P4D9R', // Persona 5 Royal
+  '9N5DV8310XP7', // Metaphor: ReFantazio
+  '9PBDC0XZ8TXK', // Dragon Quest XI S
+  '9NXCSWLSTLVP', // Yakuza: Like a Dragon
+  '9P050F5K6M6K', // Like a Dragon: Infinite Wealth
+  '9PN098QTCLDX', // Alan Wake 2
+  '9ND58LQTG09T', // Baldur's Gate 3
+  '9N2ZDN7NWQKV', // Red Dead Redemption 2
+  'C261457LTTJP', // The Witcher 3: Wild Hunt
+  'BQD5WRR5XGGR', // Sekiro: Shadows Die Twice
+  '9NPHW1G0SS7L', // Diablo IV
+  '9N4DV1L5540T', // Indiana Jones and the Great Circle
 ];
 
 const MS_HEADERS = {
   'MS-CV': 'DGU1mcuYo0WMMp+F.1',
-  Accept: 'application/json',
-  'User-Agent': 'XDealsMX-Collector/1.0',
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'es-MX,es;q=0.9,en;q=0.8',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 };
+
+function formatErrorDetail(error) {
+  if (!error) return 'Error desconocido';
+  const cause = error.cause;
+  if (cause) {
+    const code = cause.code ? `[${cause.code}] ` : '';
+    const msg = cause.message || String(cause);
+    return `${error.message} (${code}${msg})`;
+  }
+  return error.message || String(error);
+}
 
 function slugify(text) {
   return String(text || '')
@@ -145,7 +214,12 @@ function detectPlayAnywhere(product) {
   return platformSet.has('Windows.Xbox') && platformSet.has('Windows.Desktop');
 }
 
-function detectGamePass(product) {
+function detectGamePass(product, knownGamePassIds) {
+  const productId = product?.ProductId?.toUpperCase();
+  if (productId && knownGamePassIds.has(productId)) {
+    return true;
+  }
+
   const skuAvailabilities = product?.DisplaySkuAvailabilities;
   if (!Array.isArray(skuAvailabilities)) return false;
 
@@ -202,7 +276,6 @@ function extractPricing(product) {
       const msrp = Number(price.MSRP);
       if (Number.isNaN(listPrice) || Number.isNaN(msrp)) continue;
 
-      // Descartar registros de suscripción pura con precio 0 si no tienen MSRP
       if (listPrice <= 0 && msrp <= 0) continue;
 
       const effectiveBase = msrp > 0 ? Math.max(msrp, listPrice) : listPrice;
@@ -224,8 +297,6 @@ function extractPricing(product) {
 
   if (candidates.length === 0) return null;
 
-  // Preferir disponibilidad sin remediación obligatoria (compra directa al público)
-  // y entre ellas la de menor precio actual (para capturar el descuento público activo)
   const publicRetail = candidates.filter((c) => !c.remediationRequired);
   const pool = publicRetail.length > 0 ? publicRetail : candidates;
 
@@ -237,7 +308,10 @@ async function fetchJsonWithRetry(url, retries = 2) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const response = await fetch(url, { headers: MS_HEADERS });
+      const response = await fetch(url, {
+        headers: MS_HEADERS,
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} ${response.statusText}`);
       }
@@ -245,7 +319,7 @@ async function fetchJsonWithRetry(url, retries = 2) {
     } catch (error) {
       lastError = error;
       if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+        await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
       }
     }
   }
@@ -254,26 +328,75 @@ async function fetchJsonWithRetry(url, retries = 2) {
 
 async function collectBigIds() {
   const uniqueIds = new Set();
+  const knownGamePassIds = new Set();
 
+  // 1. Fuentes Microsoft Reco (Ofertas y Más vendidos)
   for (const list of RECO_LISTS) {
     try {
-      console.log(`Consultando lista Microsoft Reco: ${list.name}...`);
+      console.log(`Consultando ${list.name}...`);
       const payload = await fetchJsonWithRetry(list.url);
       const items = Array.isArray(payload?.Items) ? payload.Items : [];
       let added = 0;
       for (const item of items) {
-        if (item?.Id && typeof item.Id === 'string') {
-          if (!uniqueIds.has(item.Id)) added++;
-          uniqueIds.add(item.Id);
+        const id = typeof item?.Id === 'string' ? item.Id.trim().toUpperCase() : '';
+        if (id) {
+          if (!uniqueIds.has(id)) added++;
+          uniqueIds.add(id);
         }
       }
       console.log(`  -> Recibidos ${items.length} elementos (${added} nuevos bigIds).`);
     } catch (error) {
-      console.error(`  [ERROR] Falló la consulta de ${list.name}:`, error.message);
+      console.warn(
+        `  [AVISO] No se pudo consultar ${list.name}: ${formatErrorDetail(error)}`
+      );
     }
   }
 
-  return Array.from(uniqueIds);
+  // 2. Fuentes oficiales Microsoft Catalog SIGL v2 (Consola + PC / Play Anywhere)
+  for (const list of CATALOG_SIGL_LISTS) {
+    try {
+      console.log(`Consultando ${list.name}...`);
+      const payload = await fetchJsonWithRetry(list.url);
+      const entries = Array.isArray(payload) ? payload : [];
+      let added = 0;
+      for (const entry of entries) {
+        const id = typeof entry?.id === 'string' ? entry.id.trim().toUpperCase() : '';
+        if (!id) continue;
+        if (list.marksGamePass) {
+          knownGamePassIds.add(id);
+        }
+        if (uniqueIds.size < MAX_TOTAL_BIGIDS && !uniqueIds.has(id)) {
+          uniqueIds.add(id);
+          added++;
+        }
+      }
+      console.log(
+        `  -> Catálogo recibido (${entries.length} registros, ${added} nuevos bigIds agregados).`
+      );
+    } catch (error) {
+      console.warn(
+        `  [AVISO] No se pudo consultar ${list.name}: ${formatErrorDetail(error)}`
+      );
+    }
+  }
+
+  // 3. Semilla curada de juegos populares y Play Anywhere en Xbox México
+  let seedAdded = 0;
+  for (const rawId of FEATURED_SEED_BIGIDS) {
+    const id = rawId.trim().toUpperCase();
+    if (!uniqueIds.has(id)) {
+      uniqueIds.add(id);
+      seedAdded++;
+    }
+  }
+  console.log(
+    `Semilla curada Xbox MX verificada (+${seedAdded} bigIds prioritarios).`
+  );
+
+  return {
+    bigIds: Array.from(uniqueIds).slice(0, MAX_TOTAL_BIGIDS),
+    knownGamePassIds,
+  };
 }
 
 async function fetchCatalogBatch(bigIds) {
@@ -284,8 +407,8 @@ async function fetchCatalogBatch(bigIds) {
   return Array.isArray(payload?.Products) ? payload.Products : [];
 }
 
-async function syncProductToSupabase(supabase, product, stats) {
-  const productId = product?.ProductId;
+async function syncProductToSupabase(supabase, product, knownGamePassIds, stats) {
+  const productId = product?.ProductId?.toUpperCase();
   const localized = product?.LocalizedProperties?.[0];
   const title = localized?.ProductTitle?.trim();
 
@@ -310,7 +433,7 @@ async function syncProductToSupabase(supabase, product, stats) {
     product?.MarketProperties?.[0]?.OriginalReleaseDate
   );
   const isPlayAnywhere = detectPlayAnywhere(product);
-  const isGamePass = detectGamePass(product);
+  const isGamePass = detectGamePass(product, knownGamePassIds);
   const storeUrl = `https://www.xbox.com/es-MX/games/store/${baseSlug}/${productId}`;
 
   // 1. Upsert del juego en la tabla maestra `games`
@@ -441,9 +564,6 @@ async function main() {
     console.error(
       '[ERROR FATAL] Faltan variables de entorno requeridas: SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.'
     );
-    console.error(
-      'Configúralas en GitHub Secrets (Settings > Secrets and variables > Actions) o en tu archivo .env local.'
-    );
     process.exit(1);
   }
 
@@ -451,15 +571,15 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const bigIds = await collectBigIds();
+  const { bigIds, knownGamePassIds } = await collectBigIds();
   if (bigIds.length === 0) {
-    console.error(
-      '[ERROR] No se obtuvo ningún bigId desde reco-public.rec.mp.microsoft.com.'
-    );
+    console.error('[ERROR] No se obtuvo ningún bigId para consultar.');
     process.exit(1);
   }
 
-  console.log(`Total de bigIds únicos por consultar: ${bigIds.length}`);
+  console.log(
+    `Total de bigIds únicos por consultar en DisplayCatalog MX: ${bigIds.length} (Game Pass detectados: ${knownGamePassIds.size})`
+  );
 
   const stats = {
     batchesProcessed: 0,
@@ -487,17 +607,17 @@ async function main() {
 
       for (const product of products) {
         try {
-          await syncProductToSupabase(supabase, product, stats);
+          await syncProductToSupabase(supabase, product, knownGamePassIds, stats);
         } catch (itemError) {
           stats.errors++;
-          console.error(`  [ERROR producto]`, itemError.message);
+          console.error(`  [ERROR producto]`, formatErrorDetail(itemError));
         }
       }
     } catch (batchError) {
       stats.errors++;
       console.error(
         `  [ERROR lote ${batchNumber}] Falló DisplayCatalog:`,
-        batchError.message
+        formatErrorDetail(batchError)
       );
     }
   }
@@ -523,6 +643,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[ERROR NO CONTROLADO]', err);
+  console.error('[ERROR NO CONTROLADO]', formatErrorDetail(err));
   process.exit(1);
 });
