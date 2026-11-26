@@ -1,0 +1,30 @@
+name: Sincronizar Precios Xbox MX
+
+on:
+  schedule:
+    # Se ejecuta automáticamente todos los días a las 12:00 UTC (06:00 AM CDMX)
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-xbox-prices:
+    name: Recolectar catálogo Xbox México (MXN)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias del proyecto
+        run: npm install --no-audit --no-fund
+
+      - name: Ejecutar recolector de Xbox México
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/sync-xbox.mjs

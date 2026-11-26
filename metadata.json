@@ -1,0 +1,6 @@
+{
+  "name": "XDeals MX",
+  "description": "Rastreador de ofertas de Xbox México (MXN) con enfoque en Xbox Play Anywhere e historial de precios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
