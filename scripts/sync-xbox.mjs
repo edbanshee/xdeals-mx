@@ -185,7 +185,27 @@ function parseValidReleaseDate(rawDate) {
 
 function parseValidDealEndDate(rawDate) {
   if (!rawDate || typeof rawDate !== 'string') return null;
-  const parsed = new Date(rawDate);
+  const trimmed = rawDate.trim();
+  // Microsoft `xboxcomfd` devuelve fechas UTC en formato `MM/DD/YYYY HH:MM:SS`
+  const usMatch = trimmed.match(
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}):(\d{2}))?$/
+  );
+  let parsed;
+  if (usMatch) {
+    const [, mm, dd, yyyy, hh = '0', mi = '0', ss = '0'] = usMatch;
+    parsed = new Date(
+      Date.UTC(
+        Number(yyyy),
+        Number(mm) - 1,
+        Number(dd),
+        Number(hh),
+        Number(mi),
+        Number(ss)
+      )
+    );
+  } else {
+    parsed = new Date(trimmed);
+  }
   if (Number.isNaN(parsed.getTime())) return null;
   const year = parsed.getUTCFullYear();
   if (year < 2020 || year > 2100) return null;
@@ -415,14 +435,28 @@ function summarizeBrowseProduct(rawInput, productIdHint = null) {
     if (Number.isNaN(listPrice) && Number.isNaN(msrp)) continue;
 
     const affId = String(
-      p?.affirmationProductId || p?.affirmationId || p?.passProductId || ''
+      p?.eligibilityInfo?.productId ||
+        p?.affirmationProductId ||
+        p?.affirmationId ||
+        p?.passProductId ||
+        ''
     ).toUpperCase();
     const remId = String(p?.remediationId || '').toUpperCase();
+    const eligKind = String(p?.eligibilityInfo?.eligibility || '').trim();
+    const eligType = String(p?.eligibilityInfo?.type || '').trim();
     const isDiscounted =
       !Number.isNaN(listPrice) && !Number.isNaN(msrp) && listPrice < msrp - 0.01;
 
+    const isRemediation = /^remediation$/i.test(eligKind);
+    const isGamePassEligType =
+      /game\s*pass|xgp|ea\s*play|gold|ubisoft|member|subscription/i.test(
+        eligType
+      );
+
     const hasGamePassBadge = Boolean(
-      p?.hasXGPBadge ||
+      (isRemediation &&
+        (isGamePassEligType || isSubscriptionProductId(affId, includedPassesSet))) ||
+        p?.hasXGPBadge ||
         p?.isGamePass ||
         p?.isGamePassDiscount ||
         p?.isSubscriptionPrice ||
@@ -437,9 +471,12 @@ function summarizeBrowseProduct(rawInput, productIdHint = null) {
         (affId && isDiscounted && includedInGamePass) ||
         hasSubscriptionSignal(p, includedPassesSet) ||
         /game\s*pass|xgp|ea\s*play|gold|member|subscription/i.test(
-          `${p?.priceType || ''} ${p?.eligibility || ''} ${p?.discountedBy || ''} ${affId} ${JSON.stringify(p?.tags || p?.badges || p?.filters || '')}`
+          `${p?.priceType || ''} ${p?.eligibility || ''} ${eligType} ${p?.discountedBy || ''} ${affId} ${JSON.stringify(p?.tags || p?.badges || p?.filters || '')}`
         )
     );
+
+    // Remediación no ligada a suscripción (ej. descuento por poseer otro juego previo)
+    const isOtherRemediation = Boolean(isRemediation && !hasGamePassBadge);
 
     parsedPrices.push({
       listPrice: Number.isNaN(listPrice) ? 0 : Number(listPrice.toFixed(2)),
@@ -449,16 +486,11 @@ function summarizeBrowseProduct(rawInput, productIdHint = null) {
         p?.endDate || p?.endDateUtc || p?.endDateTimeUtc
       ),
       hasGamePassBadge,
+      isOtherRemediation,
       rawMeta: {
-        priceType: p?.priceType ?? null,
-        hasXGPBadge: p?.hasXGPBadge ?? null,
-        eligibility: p?.eligibility ?? null,
-        affirmationProductId: p?.affirmationProductId ?? p?.affirmationId ?? null,
-        remediationRequired: p?.remediationRequired ?? null,
-        hasRemediations: Array.isArray(p?.remediations)
-          ? p.remediations.length
-          : 0,
-        filters: Array.isArray(p?.filters) ? p.filters : null,
+        eligibility: eligKind || p?.eligibility || null,
+        eligType: eligType || null,
+        eligProductId: affId || null,
       },
     });
   }
@@ -479,7 +511,9 @@ function summarizeBrowseProduct(rawInput, productIdHint = null) {
     coverUrl,
     purchaseables: parsedPrices,
     rawSpecificPrices:
-      resolvedId === '9MW15L8FRT9P' ? raw?.specificPrices ?? raw?.price ?? null : null,
+      resolvedId === '9MW15L8FRT9P' || resolvedId === '9N8KMNW6942X'
+        ? raw?.specificPrices ?? raw?.price ?? null
+        : null,
   };
 }
 
@@ -499,9 +533,10 @@ function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseD
   // Mapa auxiliar de fechas de fin de oferta desde DisplayCatalog por precio exacto
   const dcEndDateByPrice = new Map();
 
-  // 1. Evaluar precios oficiales de Xbox Browse (`specificPrices.purchaseable`)
+  // 1. Evaluar precios oficiales de Xbox Browse / Product Details (`specificPrices.purchaseable`)
   if (browseSummary && Array.isArray(browseSummary.purchaseables)) {
     for (const p of browseSummary.purchaseables) {
+      if (p.isOtherRemediation) continue;
       if (p.listPrice < 0 || p.msrp < 0) continue;
 
       if (p.listPrice === 0 && p.msrp === 0) {
@@ -1748,6 +1783,114 @@ async function fetchCatalogBatch(bigIds) {
   return Array.isArray(payload?.Products) ? payload.Products : [];
 }
 
+/**
+ * Consulta `GET /xboxcomfd/products/{productId}?locale=es-MX` que es el único endpoint
+ * público de Xbox Store que incluye tanto precios públicos (`eligibility: "None"`) como
+ * todos los descuentos exclusivos para suscriptores (`eligibility: "Remediation"`,
+ * `type: "GamePass" | "PCGamePass" | "EAPlay"`).
+ */
+async function fetchXboxProductDetailSummary(productId) {
+  const url = `https://emerald.xboxservices.com/xboxcomfd/products/${encodeURIComponent(
+    productId
+  )}?locale=${LANGUAGE}`;
+
+  for (let attempt = 0; attempt <= 1; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: MS_HEADERS,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404) return null;
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt === 0) {
+          await sleep(600);
+          continue;
+        }
+        return null;
+      }
+      if (!res.ok) return null;
+      const json = await res.json();
+      const summaries = Array.isArray(json?.productSummaries)
+        ? json.productSummaries
+        : json?.productSummaries && typeof json.productSummaries === 'object'
+          ? Object.values(json.productSummaries)
+          : [];
+      const matched =
+        summaries.find(
+          (item) =>
+            String(item?.productId || item?.id || '').toUpperCase() === productId
+        ) || summaries[0];
+      if (!matched) return null;
+      return summarizeBrowseProduct(matched, productId);
+    } catch {
+      if (attempt === 0) {
+        await sleep(500);
+        continue;
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+function hasAnyPaidAvailability(product, browseSummary) {
+  if (
+    browseSummary?.purchaseables?.some(
+      (p) => p.listPrice > 0 || p.msrp > 0
+    )
+  ) {
+    return true;
+  }
+
+  for (const entry of product?.DisplaySkuAvailabilities || []) {
+    if (entry?.Sku?.Properties?.IsTrial) continue;
+    for (const avail of entry?.Availabilities || []) {
+      const actions = Array.isArray(avail?.Actions) ? avail.Actions : [];
+      if (!actions.includes('Purchase') && !actions.includes('Free')) continue;
+      const pr = avail?.OrderManagementData?.Price;
+      if (pr && (Number(pr.ListPrice) > 0 || Number(pr.MSRP) > 0)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function enrichBatchWithXboxProductDetails(
+  products,
+  { verifiedXpaFromXboxBrowse, browseSummariesMap, stats }
+) {
+  const candidates = [];
+  for (const product of products) {
+    const productId = product?.ProductId?.toUpperCase();
+    if (!productId) continue;
+    const isPlayAnywhere =
+      verifiedXpaFromXboxBrowse.has(productId) || detectPlayAnywhere(product);
+    if (!isPlayAnywhere) continue;
+    const existingSummary = browseSummariesMap.get(productId) || null;
+    if (!hasAnyPaidAvailability(product, existingSummary)) continue;
+    candidates.push(productId);
+  }
+
+  const DETAIL_CONCURRENCY = 12;
+  for (let i = 0; i < candidates.length; i += DETAIL_CONCURRENCY) {
+    const slice = candidates.slice(i, i + DETAIL_CONCURRENCY);
+    const enrichedList = await Promise.all(
+      slice.map(async (pid) => ({
+        pid,
+        summary: await fetchXboxProductDetailSummary(pid),
+      }))
+    );
+
+    for (const { pid, summary } of enrichedList) {
+      if (summary) {
+        browseSummariesMap.set(pid, summary);
+        stats.detailEnrichedCount++;
+      }
+    }
+  }
+}
+
 async function detectSchemaCapabilities(supabase) {
   const capabilities = {
     hasGamePassDealFlag: true,
@@ -1968,28 +2111,18 @@ async function upsertSingleProduct(
     releaseDate
   );
 
-  // Diagnóstico puntual de 1 línea para verificar detección en Escape the Backrooms
-  if (productId === '9MW15L8FRT9P') {
-    const dcDiag = [];
-    for (const entry of product?.DisplaySkuAvailabilities || []) {
-      for (const av of entry?.Availabilities || []) {
-        const pr = av?.OrderManagementData?.Price;
-        if (!pr) continue;
-        dcDiag.push({
-          act: av?.Actions,
-          lp: pr?.ListPrice,
-          msrp: pr?.MSRP,
-          remReq: Boolean(av?.RemediationRequired),
-          tags: av?.Properties?.MerchandisingTags || null,
-          rems: (av?.Properties?.Remediations || av?.Remediations || []).map(
-            (r) => r?.BigId || r?.Type
-          ),
-          aff: av?.AffirmationId || av?.Properties?.AffirmationId || null,
-        });
-      }
-    }
+  // Diagnóstico puntual de 1 línea para verificar detección en Escape the Backrooms y Black Ops 7
+  if (productId === '9MW15L8FRT9P' || productId === '9N8KMNW6942X') {
     console.log(
-      `  [DIAG 9MW15L8FRT9P] status=${pricing.availabilityStatus} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} browsePrices=${JSON.stringify(browseSummary?.purchaseables ?? [])} rawSP=${JSON.stringify(browseSummary?.rawSpecificPrices ?? null).slice(0, 320)} dc=${JSON.stringify(dcDiag).slice(0, 360)}`
+      `  [DIAG ${productId}] "${title}" status=${pricing.availabilityStatus} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} reqGP=${pricing.requiresGamePassForDeal} prices=${JSON.stringify(
+        (browseSummary?.purchaseables ?? []).map((p) => ({
+          lp: p.listPrice,
+          msrp: p.msrp,
+          gp: p.hasGamePassBadge,
+          elig: p.rawMeta?.eligibility,
+          type: p.rawMeta?.eligType,
+        }))
+      )}`
     );
   }
 
@@ -2227,6 +2360,7 @@ async function main() {
   const stats = {
     batchesProcessed: 0,
     productsReceived: 0,
+    detailEnrichedCount: 0,
     listingsUpserted: 0,
     freeCount: 0,
     comingSoonCount: 0,
@@ -2253,13 +2387,21 @@ async function main() {
         batchNumber % 10 === 0
       ) {
         console.log(
-          `Procesando lote ${batchNumber}/${totalBatches} (guardados hasta ahora: ${stats.listingsUpserted})...`
+          `Procesando lote ${batchNumber}/${totalBatches} (guardados: ${stats.listingsUpserted}, ofertas GP: ${stats.gamePassDealsCount})...`
         );
       }
 
       const products = await fetchCatalogBatch(batch);
       stats.batchesProcessed++;
       stats.productsReceived += products.length;
+
+      // Enriquecer cada título Play Anywhere de pago con `xboxcomfd/products/{id}`
+      // para capturar el 100% de precios públicos vs descuentos exclusivos `con Game Pass`.
+      await enrichBatchWithXboxProductDetails(products, {
+        verifiedXpaFromXboxBrowse,
+        browseSummariesMap,
+        stats,
+      });
 
       const savedBatchItems = [];
 
@@ -2327,6 +2469,7 @@ async function main() {
   console.log('Resumen de sincronización Xbox Play Anywhere MX:');
   console.log(`  Lotes verificados:              ${stats.batchesProcessed}`);
   console.log(`  Productos revisados:            ${stats.productsReceived}`);
+  console.log(`  Precios detallados Xbox:        ${stats.detailEnrichedCount}`);
   console.log(`  Play Anywhere guardados:        ${stats.listingsUpserted}`);
   console.log(`  Juegos gratis (Gratis):         ${stats.freeCount}`);
   console.log(`  Próximamente:                   ${stats.comingSoonCount}`);
