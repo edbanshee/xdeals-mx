@@ -2,6 +2,7 @@ import {
   ArrowUpDown,
   Gift,
   Layers,
+  Percent,
   RotateCcw,
   Tag,
   TrendingDown,
@@ -18,6 +19,7 @@ interface FilterBarProps {
   totalCount: number;
   filteredCount: number;
   onSaleCount: number;
+  gamePassDealsCount: number;
   historicalLowCount: number;
   gamePassCount: number;
   freeCount: number;
@@ -30,12 +32,14 @@ export function FilterBar({
   totalCount,
   filteredCount,
   onSaleCount,
+  gamePassDealsCount,
   historicalLowCount,
   gamePassCount,
   freeCount,
 }: FilterBarProps) {
   const hasActiveFilters =
     filters.onlyOnSale ||
+    filters.onlyGamePassDeals ||
     filters.onlyHistoricalLow ||
     filters.onlyGamePass ||
     filters.onlyFree ||
@@ -54,7 +58,7 @@ export function FilterBar({
             type="button"
             onClick={() => onUpdateFilter('onlyOnSale', !filters.onlyOnSale)}
             aria-pressed={filters.onlyOnSale}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
               filters.onlyOnSale
                 ? 'border-[#22C55E] bg-[#107C10]/30 text-[#86EFAC]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -67,6 +71,26 @@ export function FilterBar({
             </span>
           </button>
 
+          {/* Toggle: Ofertas con Game Pass */}
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateFilter('onlyGamePassDeals', !filters.onlyGamePassDeals)
+            }
+            aria-pressed={filters.onlyGamePassDeals}
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+              filters.onlyGamePassDeals
+                ? 'border-[#22C55E] bg-[#107C10]/30 text-[#86EFAC]'
+                : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
+            }`}
+          >
+            <Percent className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Ofertas con Game Pass</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">
+              ({gamePassDealsCount.toLocaleString('es-MX')})
+            </span>
+          </button>
+
           {/* Toggle: Mínimo histórico */}
           <button
             type="button"
@@ -74,7 +98,7 @@ export function FilterBar({
               onUpdateFilter('onlyHistoricalLow', !filters.onlyHistoricalLow)
             }
             aria-pressed={filters.onlyHistoricalLow}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
               filters.onlyHistoricalLow
                 ? 'border-[#F59E0B] bg-[#F59E0B]/20 text-[#FCD34D]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -87,14 +111,14 @@ export function FilterBar({
             </span>
           </button>
 
-          {/* Toggle: Incluido en Game Pass */}
+          {/* Toggle: Game Pass */}
           <button
             type="button"
             onClick={() =>
               onUpdateFilter('onlyGamePass', !filters.onlyGamePass)
             }
             aria-pressed={filters.onlyGamePass}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
               filters.onlyGamePass
                 ? 'border-[#22C55E] bg-[#107C10]/30 text-[#86EFAC]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -112,7 +136,7 @@ export function FilterBar({
             type="button"
             onClick={() => onUpdateFilter('onlyFree', !filters.onlyFree)}
             aria-pressed={filters.onlyFree}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
               filters.onlyFree
                 ? 'border-[#06B6D4] bg-[#06B6D4]/20 text-[#22D3EE]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -143,7 +167,7 @@ export function FilterBar({
             <span className="font-semibold text-[#F3F4F6]">
               {filteredCount.toLocaleString('es-MX')}
             </span>{' '}
-            de {totalCount.toLocaleString('es-MX')} juegos Play Anywhere
+            de {totalCount.toLocaleString('es-MX')} juegos
           </p>
 
           <div className="flex items-center gap-2">

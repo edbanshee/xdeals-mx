@@ -1,6 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO_DEALS } from '../data/demoDeals';
-import type { DealsResponse, GameDeal, PricePoint } from '../types/deals';
+import type {
+  AvailabilityStatus,
+  DealsResponse,
+  GameDeal,
+  PricePoint,
+} from '../types/deals';
 
 interface RawGameRow {
   id: string;
@@ -15,6 +20,7 @@ interface RawPriceHistoryRow {
   id: string;
   base_price: number | string;
   sale_price: number | string;
+  game_pass_price?: number | string | null;
   recorded_at: string;
 }
 
@@ -27,11 +33,15 @@ interface RawListingRow {
   is_play_anywhere: boolean;
   is_game_pass: boolean;
   requires_game_pass_for_deal?: boolean | null;
+  availability_status?: string | null;
   base_price: number | string;
   current_price: number | string;
   lowest_price: number | string;
+  game_pass_price?: number | string | null;
+  lowest_game_pass_price?: number | string | null;
   discount_percent: number | null;
   deal_ends_at: string | null;
+  game_pass_deal_ends_at?: string | null;
   store_url: string | null;
   updated_at: string;
   games: RawGameRow | RawGameRow[] | null;
@@ -85,7 +95,22 @@ function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
-function buildSelectClause(includeGamePassDealColumn: boolean): string {
+type SchemaSelectLevel = 'full' | 'flag_only' | 'legacy';
+
+function buildSelectClause(level: SchemaSelectLevel): string {
+  const extraCols =
+    level === 'full'
+      ? `
+    requires_game_pass_for_deal,
+    availability_status,
+    game_pass_price,
+    lowest_game_pass_price,
+    game_pass_deal_ends_at,`
+      : level === 'flag_only'
+        ? `
+    requires_game_pass_for_deal,`
+        : '';
+
   return `
     id,
     game_id,
@@ -93,8 +118,7 @@ function buildSelectClause(includeGamePassDealColumn: boolean): string {
     market,
     currency,
     is_play_anywhere,
-    is_game_pass,
-    ${includeGamePassDealColumn ? 'requires_game_pass_for_deal,' : ''}
+    is_game_pass,${extraCols}
     base_price,
     current_price,
     lowest_price,
@@ -113,11 +137,33 @@ function buildSelectClause(includeGamePassDealColumn: boolean): string {
   `;
 }
 
-function isMissingGamePassDealColumnError(err: unknown): boolean {
+function isMissingColumnError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const pgErr = err as { code?: string; message?: string; details?: string };
   const combined = `${pgErr.code ?? ''} ${pgErr.message ?? ''} ${pgErr.details ?? ''}`;
-  return /requires_game_pass_for_deal|42703|PGRST204/i.test(combined);
+  return /42703|PGRST204|column .* does not exist/i.test(combined);
+}
+
+function normalizeAvailabilityStatus(
+  rawStatus: string | null | undefined,
+  basePrice: number,
+  currentPrice: number
+): AvailabilityStatus {
+  if (
+    rawStatus === 'available' ||
+    rawStatus === 'free' ||
+    rawStatus === 'coming_soon' ||
+    rawStatus === 'bundle_only'
+  ) {
+    return rawStatus;
+  }
+  return basePrice === 0 && currentPrice === 0 ? 'free' : 'available';
+}
+
+function parseNullableNumber(val: number | string | null | undefined): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isNaN(n) ? null : n;
 }
 
 function mapRowToDeal(row: RawListingRow): GameDeal | null {
@@ -127,9 +173,26 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
   const basePrice = Number(row.base_price ?? 0);
   const currentPrice = Number(row.current_price ?? 0);
   const lowestPrice = Number(row.lowest_price ?? currentPrice);
-  const isFree = basePrice === 0 && currentPrice === 0;
+  const availabilityStatus = normalizeAvailabilityStatus(
+    row.availability_status,
+    basePrice,
+    currentPrice
+  );
+  const isFree = availabilityStatus === 'free';
+  const isAvailable = availabilityStatus === 'available';
 
-  const computedDiscount = isFree
+  const rawGamePassPrice = parseNullableNumber(row.game_pass_price);
+  const rawLowestGamePassPrice = parseNullableNumber(row.lowest_game_pass_price);
+
+  const hasExclusiveGamePassDeal = Boolean(
+    isAvailable &&
+      rawGamePassPrice !== null &&
+      rawGamePassPrice > 0 &&
+      (currentPrice === 0 || rawGamePassPrice < currentPrice - 0.01)
+  );
+  const gamePassPrice = hasExclusiveGamePassDeal ? rawGamePassPrice : null;
+
+  const publicDiscount = !isAvailable
     ? 0
     : typeof row.discount_percent === 'number'
       ? row.discount_percent
@@ -137,8 +200,25 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
         ? Math.round(((basePrice - currentPrice) / basePrice) * 100)
         : 0;
 
+  const gamePassDiscountPercent =
+    hasExclusiveGamePassDeal && basePrice > 0 && gamePassPrice !== null
+      ? Math.max(
+          0,
+          Math.min(100, Math.round(((basePrice - gamePassPrice) / basePrice) * 100))
+        )
+      : 0;
+
+  const bestDiscountPercent = Math.max(publicDiscount, gamePassDiscountPercent);
+
   const isHistoricalLow =
-    !isFree && computedDiscount > 0 && currentPrice <= lowestPrice + 0.01;
+    isAvailable && publicDiscount > 0 && currentPrice <= lowestPrice + 0.01;
+
+  const isGamePassHistoricalLow = Boolean(
+    hasExclusiveGamePassDeal &&
+      gamePassPrice !== null &&
+      rawLowestGamePassPrice !== null &&
+      gamePassPrice <= rawLowestGamePassPrice + 0.01
+  );
 
   const fallbackStoreUrl = `https://www.xbox.com/es-MX/games/store/${game.slug}/${row.store_product_id}`;
 
@@ -146,6 +226,7 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     id: `${row.id}-current`,
     basePrice,
     salePrice: currentPrice,
+    gamePassPrice,
     recordedAt: row.updated_at || new Date().toISOString(),
   };
 
@@ -162,16 +243,25 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     currency: row.currency || 'MXN',
     isPlayAnywhere: true,
     isGamePass: Boolean(row.is_game_pass),
-    requiresGamePassForDeal: Boolean(
-      row.requires_game_pass_for_deal && computedDiscount > 0
-    ),
+    availabilityStatus,
     isFree,
+    requiresGamePassForDeal: Boolean(
+      hasExclusiveGamePassDeal ||
+        (row.requires_game_pass_for_deal && bestDiscountPercent > 0)
+    ),
+    hasExclusiveGamePassDeal,
     basePrice,
     currentPrice,
     lowestPrice,
-    discountPercent: computedDiscount,
+    discountPercent: publicDiscount,
+    gamePassPrice,
+    lowestGamePassPrice: rawLowestGamePassPrice,
+    gamePassDiscountPercent,
+    bestDiscountPercent,
     isHistoricalLow,
+    isGamePassHistoricalLow,
     dealEndsAt: row.deal_ends_at,
+    gamePassDealEndsAt: row.game_pass_deal_ends_at ?? null,
     storeUrl: row.store_url || fallbackStoreUrl,
     updatedAt: row.updated_at,
     priceHistory: [initialPoint],
@@ -191,15 +281,14 @@ export async function fetchDeals(): Promise<DealsResponse> {
 
   try {
     const allRows: RawListingRow[] = [];
-    let includeGamePassDealColumn = true;
+    let schemaLevel: SchemaSelectLevel = 'full';
     let from = 0;
 
-    // Pagina de 1,000 en 1,000 sin unir price_history para mantener carga inicial < 1s
     while (true) {
       const to = from + SUPABASE_PAGE_SIZE - 1;
       const { data, error } = await supabase
         .from('store_listings')
-        .select(buildSelectClause(includeGamePassDealColumn))
+        .select(buildSelectClause(schemaLevel))
         .eq('platform', 'xbox')
         .eq('market', 'MX')
         .eq('is_play_anywhere', true)
@@ -208,13 +297,15 @@ export async function fetchDeals(): Promise<DealsResponse> {
         .range(from, to);
 
       if (error) {
-        if (
-          includeGamePassDealColumn &&
-          from === 0 &&
-          isMissingGamePassDealColumnError(error)
-        ) {
-          includeGamePassDealColumn = false;
-          continue;
+        if (from === 0 && isMissingColumnError(error)) {
+          if (schemaLevel === 'full') {
+            schemaLevel = 'flag_only';
+            continue;
+          }
+          if (schemaLevel === 'flag_only') {
+            schemaLevel = 'legacy';
+            continue;
+          }
         }
         throw error;
       }
@@ -275,7 +366,6 @@ export async function fetchDeals(): Promise<DealsResponse> {
 
 /**
  * Carga el historial de precios bajo demanda al abrir un juego (con caché en sesión).
- * Evita descargar decenas de miles de filas de price_history en la carga inicial.
  */
 export async function fetchPriceHistoryForListing(
   deal: GameDeal
@@ -295,22 +385,36 @@ export async function fetchPriceHistoryForListing(
   }
 
   try {
-    const { data, error } = await supabase
+    let rows: RawPriceHistoryRow[] = [];
+    const primaryRes = await supabase
       .from('price_history')
-      .select('id, base_price, sale_price, recorded_at')
+      .select('id, base_price, sale_price, game_pass_price, recorded_at')
       .eq('listing_id', deal.listingId)
       .order('recorded_at', { ascending: true })
       .limit(180);
 
-    if (error) {
-      throw error;
-    }
+    if (primaryRes.error && isMissingColumnError(primaryRes.error)) {
+      const fallbackRes = await supabase
+        .from('price_history')
+        .select('id, base_price, sale_price, recorded_at')
+        .eq('listing_id', deal.listingId)
+        .order('recorded_at', { ascending: true })
+        .limit(180);
 
-    const rows = (data ?? []) as RawPriceHistoryRow[];
+      if (fallbackRes.error) {
+        throw fallbackRes.error;
+      }
+      rows = (fallbackRes.data ?? []) as unknown as RawPriceHistoryRow[];
+    } else if (primaryRes.error) {
+      throw primaryRes.error;
+    } else {
+      rows = (primaryRes.data ?? []) as unknown as RawPriceHistoryRow[];
+    }
     const mapped: PricePoint[] = rows.map((point) => ({
       id: point.id,
       basePrice: Number(point.base_price ?? deal.basePrice),
       salePrice: Number(point.sale_price ?? deal.currentPrice),
+      gamePassPrice: parseNullableNumber(point.game_pass_price),
       recordedAt: point.recorded_at,
     }));
 

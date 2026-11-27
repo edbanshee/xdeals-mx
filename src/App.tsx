@@ -14,11 +14,26 @@ const PAGE_SIZE = 48;
 const INITIAL_FILTERS: FilterState = {
   searchQuery: '',
   onlyOnSale: false,
+  onlyGamePassDeals: false,
   onlyHistoricalLow: false,
   onlyGamePass: false,
   onlyFree: false,
   sortBy: 'discount_desc',
 };
+
+function getEffectiveSortPrice(deal: GameDeal): number {
+  if (
+    deal.availabilityStatus === 'coming_soon' ||
+    deal.availabilityStatus === 'bundle_only'
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (deal.availabilityStatus === 'free') return 0;
+  if (deal.hasExclusiveGamePassDeal && deal.gamePassPrice !== null) {
+    return Math.min(deal.currentPrice, deal.gamePassPrice);
+  }
+  return deal.currentPrice;
+}
 
 function CatalogSkeleton() {
   return (
@@ -88,16 +103,18 @@ export default function App() {
 
   const counts = useMemo(() => {
     let onSale = 0;
+    let gamePassDeals = 0;
     let historicalLow = 0;
     let gamePass = 0;
     let free = 0;
     for (const deal of deals) {
-      if (deal.discountPercent > 0) onSale++;
-      if (deal.isHistoricalLow) historicalLow++;
+      if (deal.bestDiscountPercent > 0) onSale++;
+      if (deal.hasExclusiveGamePassDeal) gamePassDeals++;
+      if (deal.isHistoricalLow || deal.isGamePassHistoricalLow) historicalLow++;
       if (deal.isGamePass) gamePass++;
-      if (deal.isFree) free++;
+      if (deal.availabilityStatus === 'free') free++;
     }
-    return { onSale, historicalLow, gamePass, free };
+    return { onSale, gamePassDeals, historicalLow, gamePass, free };
   }, [deals]);
 
   const filteredDeals = useMemo(() => {
@@ -109,24 +126,32 @@ export default function App() {
         const inPublisher = deal.publisher.toLowerCase().includes(query);
         if (!inTitle && !inPublisher) return false;
       }
-      if (filters.onlyOnSale && deal.discountPercent <= 0) return false;
-      if (filters.onlyHistoricalLow && !deal.isHistoricalLow) return false;
+      if (filters.onlyOnSale && deal.bestDiscountPercent <= 0) return false;
+      if (filters.onlyGamePassDeals && !deal.hasExclusiveGamePassDeal) {
+        return false;
+      }
+      if (
+        filters.onlyHistoricalLow &&
+        !deal.isHistoricalLow &&
+        !deal.isGamePassHistoricalLow
+      ) {
+        return false;
+      }
       if (filters.onlyGamePass && !deal.isGamePass) return false;
-      if (filters.onlyFree && !deal.isFree) return false;
+      if (filters.onlyFree && deal.availabilityStatus !== 'free') return false;
       return true;
     });
 
     return [...matching].sort((a, b) => {
       if (filters.sortBy === 'discount_desc') {
-        if (b.discountPercent !== a.discountPercent) {
-          return b.discountPercent - a.discountPercent;
+        if (b.bestDiscountPercent !== a.bestDiscountPercent) {
+          return b.bestDiscountPercent - a.bestDiscountPercent;
         }
-        return a.currentPrice - b.currentPrice;
+        return getEffectiveSortPrice(a) - getEffectiveSortPrice(b);
       }
       if (filters.sortBy === 'price_asc') {
-        if (a.currentPrice !== b.currentPrice) {
-          return a.currentPrice - b.currentPrice;
-        }
+        const priceDiff = getEffectiveSortPrice(a) - getEffectiveSortPrice(b);
+        if (priceDiff !== 0) return priceDiff;
         return a.title.localeCompare(b.title, 'es-MX');
       }
       return a.title.localeCompare(b.title, 'es-MX');
@@ -169,6 +194,7 @@ export default function App() {
         totalCount={deals.length}
         filteredCount={filteredDeals.length}
         onSaleCount={counts.onSale}
+        gamePassDealsCount={counts.gamePassDeals}
         historicalLowCount={counts.historicalLow}
         gamePassCount={counts.gamePass}
         freeCount={counts.free}

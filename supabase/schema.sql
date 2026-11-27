@@ -33,9 +33,13 @@ create table if not exists public.store_listings (
   is_play_anywhere boolean not null default false,
   is_game_pass boolean not null default false,
   requires_game_pass_for_deal boolean not null default false,
+  availability_status text not null default 'available'
+    check (availability_status in ('available', 'free', 'coming_soon', 'bundle_only')),
   base_price numeric(10, 2) not null check (base_price >= 0),
   current_price numeric(10, 2) not null check (current_price >= 0),
   lowest_price numeric(10, 2) not null check (lowest_price >= 0),
+  game_pass_price numeric(10, 2) check (game_pass_price is null or game_pass_price >= 0),
+  lowest_game_pass_price numeric(10, 2) check (lowest_game_pass_price is null or lowest_game_pass_price >= 0),
   discount_percent integer generated always as (
     case
       when base_price > 0 and current_price < base_price
@@ -44,15 +48,20 @@ create table if not exists public.store_listings (
     end
   ) stored,
   deal_ends_at timestamptz,
+  game_pass_deal_ends_at timestamptz,
   store_url text,
   updated_at timestamptz not null default now(),
   constraint store_listings_platform_product_market_unique
     unique (platform, store_product_id, market)
 );
 
--- Migración idempotente para bases ya creadas anteriormente
+-- Migraciones idempotentes para bases ya creadas anteriormente
 alter table public.store_listings
-  add column if not exists requires_game_pass_for_deal boolean not null default false;
+  add column if not exists requires_game_pass_for_deal boolean not null default false,
+  add column if not exists availability_status text not null default 'available',
+  add column if not exists game_pass_price numeric(10, 2),
+  add column if not exists lowest_game_pass_price numeric(10, 2),
+  add column if not exists game_pass_deal_ends_at timestamptz;
 
 -- ----------------------------------------------------------------------------
 -- 3. Tabla de historial de precios (solo se inserta cuando el precio cambia)
@@ -62,8 +71,12 @@ create table if not exists public.price_history (
   listing_id uuid not null references public.store_listings(id) on delete cascade,
   base_price numeric(10, 2) not null check (base_price >= 0),
   sale_price numeric(10, 2) not null check (sale_price >= 0),
+  game_pass_price numeric(10, 2) check (game_pass_price is null or game_pass_price >= 0),
   recorded_at timestamptz not null default now()
 );
+
+alter table public.price_history
+  add column if not exists game_pass_price numeric(10, 2);
 
 -- ----------------------------------------------------------------------------
 -- 4. Trigger automático para mantener actualizado updated_at en store_listings

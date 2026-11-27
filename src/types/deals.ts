@@ -1,9 +1,16 @@
 export type SortOption = 'discount_desc' | 'price_asc' | 'title_asc';
 
+export type AvailabilityStatus =
+  | 'available'
+  | 'free'
+  | 'coming_soon'
+  | 'bundle_only';
+
 export interface PricePoint {
   id: string;
   basePrice: number;
   salePrice: number;
+  gamePassPrice?: number | null;
   recordedAt: string;
 }
 
@@ -20,14 +27,22 @@ export interface GameDeal {
   currency: string;
   isPlayAnywhere: true;
   isGamePass: boolean;
-  requiresGamePassForDeal: boolean;
+  availabilityStatus: AvailabilityStatus;
   isFree: boolean;
+  requiresGamePassForDeal: boolean;
+  hasExclusiveGamePassDeal: boolean;
   basePrice: number;
   currentPrice: number;
   lowestPrice: number;
   discountPercent: number;
+  gamePassPrice: number | null;
+  lowestGamePassPrice: number | null;
+  gamePassDiscountPercent: number;
+  bestDiscountPercent: number;
   isHistoricalLow: boolean;
+  isGamePassHistoricalLow: boolean;
   dealEndsAt: string | null;
+  gamePassDealEndsAt: string | null;
   storeUrl: string;
   updatedAt: string;
   priceHistory: PricePoint[];
@@ -45,6 +60,7 @@ export interface DealsResponse {
 export interface FilterState {
   searchQuery: string;
   onlyOnSale: boolean;
+  onlyGamePassDeals: boolean;
   onlyHistoricalLow: boolean;
   onlyGamePass: boolean;
   onlyFree: boolean;

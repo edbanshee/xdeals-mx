@@ -21,6 +21,8 @@ interface PriceHistoryChartProps {
   basePrice: number;
   currentPrice: number;
   lowestPrice: number;
+  gamePassPrice?: number | null;
+  lowestGamePassPrice?: number | null;
 }
 
 interface ChartDatum {
@@ -29,6 +31,7 @@ interface ChartDatum {
   label: string;
   basePrice: number;
   salePrice: number;
+  gamePassPrice: number | null;
 }
 
 interface TooltipPayloadEntry {
@@ -45,7 +48,7 @@ function CustomTooltip({
   if (!active || !payload || payload.length === 0) return null;
 
   const point = payload[0].payload;
-  const discount =
+  const publicDiscount =
     point.basePrice > 0 && point.salePrice < point.basePrice
       ? Math.round(((point.basePrice - point.salePrice) / point.basePrice) * 100)
       : 0;
@@ -57,19 +60,29 @@ function CustomTooltip({
       </p>
       <div className="mt-2 space-y-1 font-mono tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#9CA3AF]">Precio real:</span>
+          <span className="text-[#9CA3AF]">Precio público:</span>
           <span className="font-bold text-[#22C55E]">
             {formatMxn(point.salePrice)}
           </span>
         </div>
+        {point.gamePassPrice !== null && (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[#9CA3AF]">Con Game Pass:</span>
+            <span className="font-bold text-[#22D3EE]">
+              {formatMxn(point.gamePassPrice)}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-4">
           <span className="text-[#9CA3AF]">Precio base:</span>
           <span className="text-[#D1D5DB]">{formatMxn(point.basePrice)}</span>
         </div>
-        {discount > 0 && (
+        {publicDiscount > 0 && (
           <div className="flex items-center justify-between gap-4 border-t border-[#262B36] pt-1">
-            <span className="text-[#9CA3AF]">Descuento:</span>
-            <span className="font-semibold text-[#86EFAC]">-{discount}%</span>
+            <span className="text-[#9CA3AF]">Descuento público:</span>
+            <span className="font-semibold text-[#86EFAC]">
+              -{publicDiscount}%
+            </span>
           </div>
         )}
       </div>
@@ -82,6 +95,8 @@ export function PriceHistoryChart({
   basePrice,
   currentPrice,
   lowestPrice,
+  gamePassPrice = null,
+  lowestGamePassPrice = null,
 }: PriceHistoryChartProps) {
   const sorted = [...history].sort(
     (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
@@ -94,9 +109,10 @@ export function PriceHistoryChart({
     label: formatShortChartDate(item.recordedAt),
     basePrice: item.basePrice,
     salePrice: item.salePrice,
+    gamePassPrice:
+      item.gamePassPrice !== undefined ? item.gamePassPrice : null,
   }));
 
-  // Extiende la línea escalonada hasta la fecha actual para reflejar el precio vigente hoy
   const lastPoint = chartData[chartData.length - 1];
   const todayTs = new Date(nowIso).getTime();
   if (!lastPoint) {
@@ -108,6 +124,7 @@ export function PriceHistoryChart({
         label: formatShortChartDate(yesterday),
         basePrice,
         salePrice: currentPrice,
+        gamePassPrice,
       },
       {
         timestamp: todayTs,
@@ -115,6 +132,7 @@ export function PriceHistoryChart({
         label: 'Hoy',
         basePrice,
         salePrice: currentPrice,
+        gamePassPrice,
       }
     );
   } else if (todayTs - lastPoint.timestamp > 43_200_000) {
@@ -124,6 +142,7 @@ export function PriceHistoryChart({
       label: 'Hoy',
       basePrice,
       salePrice: currentPrice,
+      gamePassPrice,
     });
   } else if (chartData.length === 1) {
     const prevDate = new Date(lastPoint.timestamp - 86_400_000).toISOString();
@@ -133,14 +152,19 @@ export function PriceHistoryChart({
       label: formatShortChartDate(prevDate),
       basePrice: lastPoint.basePrice,
       salePrice: lastPoint.salePrice,
+      gamePassPrice: lastPoint.gamePassPrice,
     });
   }
 
+  const hasGamePassSeries = chartData.some((d) => d.gamePassPrice !== null);
+
   const maxPrice = Math.max(
     basePrice,
-    ...chartData.map((d) => Math.max(d.basePrice, d.salePrice))
+    ...chartData.map((d) =>
+      Math.max(d.basePrice, d.salePrice, d.gamePassPrice ?? 0)
+    )
   );
-  const yMax = Math.ceil((maxPrice * 1.12) / 50) * 50;
+  const yMax = Math.max(50, Math.ceil((maxPrice * 1.12) / 50) * 50);
 
   return (
     <div className="w-full">
@@ -177,19 +201,39 @@ export function PriceHistoryChart({
               cursor={{ stroke: '#4B5563', strokeWidth: 1 }}
             />
 
-            {/* Línea de referencia del mínimo histórico */}
-            <ReferenceLine
-              y={lowestPrice}
-              stroke="#F59E0B"
-              strokeDasharray="4 4"
-              strokeWidth={1.5}
-              label={{
-                value: `Mín. ${formatMxnCompact(lowestPrice)}`,
-                position: 'insideBottomRight',
-                fill: '#FCD34D',
-                fontSize: 11,
-              }}
-            />
+            {/* Línea de referencia del mínimo histórico público */}
+            {lowestPrice > 0 && (
+              <ReferenceLine
+                y={lowestPrice}
+                stroke="#F59E0B"
+                strokeDasharray="4 4"
+                strokeWidth={1.5}
+                label={{
+                  value: `Mín. público ${formatMxnCompact(lowestPrice)}`,
+                  position: 'insideTopRight',
+                  fill: '#FCD34D',
+                  fontSize: 11,
+                }}
+              />
+            )}
+
+            {/* Línea de referencia del mínimo histórico con Game Pass */}
+            {lowestGamePassPrice !== null &&
+              lowestGamePassPrice > 0 &&
+              lowestGamePassPrice < lowestPrice - 0.01 && (
+                <ReferenceLine
+                  y={lowestGamePassPrice}
+                  stroke="#06B6D4"
+                  strokeDasharray="3 3"
+                  strokeWidth={1.5}
+                  label={{
+                    value: `Mín. Game Pass ${formatMxnCompact(lowestGamePassPrice)}`,
+                    position: 'insideBottomRight',
+                    fill: '#22D3EE',
+                    fontSize: 11,
+                  }}
+                />
+              )}
 
             {/* Precio base (línea punteada gris) */}
             <Line
@@ -204,11 +248,11 @@ export function PriceHistoryChart({
               isAnimationActive={false}
             />
 
-            {/* Precio real (línea sólida verde Xbox) */}
+            {/* Precio público (línea sólida verde Xbox) */}
             <Line
               type="stepAfter"
               dataKey="salePrice"
-              name="Precio real"
+              name="Precio público"
               stroke="#22C55E"
               strokeWidth={2.5}
               dot={false}
@@ -220,6 +264,26 @@ export function PriceHistoryChart({
               }}
               isAnimationActive={false}
             />
+
+            {/* Precio con Game Pass (línea sólida cian cuando existan ofertas GP) */}
+            {hasGamePassSeries && (
+              <Line
+                type="stepAfter"
+                dataKey="gamePassPrice"
+                name="Con Game Pass"
+                stroke="#22D3EE"
+                strokeWidth={2}
+                connectNulls={false}
+                dot={{ r: 3, fill: '#22D3EE', stroke: '#0F1115' }}
+                activeDot={{
+                  r: 5,
+                  fill: '#22D3EE',
+                  stroke: '#0F1115',
+                  strokeWidth: 2,
+                }}
+                isAnimationActive={false}
+              />
+            )}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -231,8 +295,17 @@ export function PriceHistoryChart({
             className="inline-block h-0.5 w-4 bg-[#22C55E]"
             aria-hidden="true"
           />
-          <span>Precio real</span>
+          <span>Precio público</span>
         </span>
+        {hasGamePassSeries && (
+          <span className="inline-flex items-center gap-2">
+            <span
+              className="inline-block h-0.5 w-4 bg-[#22D3EE]"
+              aria-hidden="true"
+            />
+            <span>Con Game Pass</span>
+          </span>
+        )}
         <span className="inline-flex items-center gap-2">
           <span
             className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#6B7280]"
@@ -245,7 +318,7 @@ export function PriceHistoryChart({
             className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#F59E0B]"
             aria-hidden="true"
           />
-          <span>Mínimo histórico</span>
+          <span>Mínimo público</span>
         </span>
       </div>
     </div>

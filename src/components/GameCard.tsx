@@ -1,6 +1,10 @@
 import { Gamepad2, Monitor, Trophy } from 'lucide-react';
 import type { GameDeal } from '../types/deals';
-import { formatMxnCompact, formatShortChartDate } from '../services/dataService';
+import {
+  formatMxnCompact,
+  formatShortChartDate,
+  formatSpanishDate,
+} from '../services/dataService';
 import { GameCover } from './GameCover';
 
 interface GameCardProps {
@@ -9,10 +13,25 @@ interface GameCardProps {
 }
 
 export function GameCard({ deal, onSelect }: GameCardProps) {
-  const isDiscounted =
-    !deal.isFree &&
+  const isAvailable = deal.availabilityStatus === 'available';
+  const isFree = deal.availabilityStatus === 'free';
+  const isComingSoon = deal.availabilityStatus === 'coming_soon';
+  const isBundleOnly = deal.availabilityStatus === 'bundle_only';
+
+  const isPublicDiscounted =
+    isAvailable &&
     deal.discountPercent > 0 &&
     deal.currentPrice < deal.basePrice;
+  const hasGpDeal =
+    isAvailable &&
+    deal.hasExclusiveGamePassDeal &&
+    deal.gamePassPrice !== null;
+
+  const badgeDiscount = deal.bestDiscountPercent;
+  const activeDealEnd = hasGpDeal
+    ? deal.gamePassDealEndsAt || deal.dealEndsAt
+    : deal.dealEndsAt;
+
   const releaseYear = deal.releaseDate ? deal.releaseDate.slice(0, 4) : null;
 
   return (
@@ -35,9 +54,9 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
           />
 
           {/* Indicador de descuento */}
-          {isDiscounted && (
+          {badgeDiscount > 0 && (
             <span className="absolute right-2.5 top-2.5 rounded-md bg-[#107C10] px-2 py-1 font-mono text-xs font-bold text-white shadow-sm tabular-nums">
-              -{deal.discountPercent}%
+              -{badgeDiscount}%
             </span>
           )}
         </div>
@@ -61,45 +80,93 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
             )}
           </p>
 
-          {/* Insignias clave solicitadas */}
-          {(deal.isPlayAnywhere || deal.isGamePass || deal.isHistoricalLow) && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {deal.isPlayAnywhere && (
-                <span className="inline-flex items-center gap-1 rounded border border-[#06B6D4]/40 bg-[#06B6D4]/12 px-2 py-0.5 text-[11px] font-semibold text-[#22D3EE] whitespace-nowrap">
-                  <Gamepad2 className="h-3 w-3" aria-hidden="true" />
-                  <Monitor className="h-3 w-3" aria-hidden="true" />
-                  <span>Play Anywhere</span>
-                </span>
-              )}
+          {/* Insignias clave */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {deal.isPlayAnywhere && (
+              <span className="inline-flex items-center gap-1 rounded border border-[#06B6D4]/40 bg-[#06B6D4]/12 px-2 py-0.5 text-[11px] font-semibold text-[#22D3EE] whitespace-nowrap">
+                <Gamepad2 className="h-3 w-3" aria-hidden="true" />
+                <Monitor className="h-3 w-3" aria-hidden="true" />
+                <span>Play Anywhere</span>
+              </span>
+            )}
 
-              {deal.isGamePass && (
-                <span className="inline-flex items-center rounded border border-[#22C55E]/35 bg-[#107C10]/20 px-2 py-0.5 text-[11px] font-semibold text-[#86EFAC] whitespace-nowrap">
-                  Game Pass
-                </span>
-              )}
+            {deal.isGamePass && (
+              <span className="inline-flex items-center rounded border border-[#22C55E]/35 bg-[#107C10]/20 px-2 py-0.5 text-[11px] font-semibold text-[#86EFAC] whitespace-nowrap">
+                Game Pass
+              </span>
+            )}
 
-              {deal.isHistoricalLow && (
-                <span className="inline-flex items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FCD34D] whitespace-nowrap">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  <span>Mínimo histórico</span>
-                </span>
-              )}
-            </div>
-          )}
+            {deal.isHistoricalLow && (
+              <span className="inline-flex items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FCD34D] whitespace-nowrap">
+                <Trophy className="h-3 w-3" aria-hidden="true" />
+                <span>Mínimo histórico</span>
+              </span>
+            )}
+
+            {!deal.isHistoricalLow && deal.isGamePassHistoricalLow && (
+              <span className="inline-flex items-center gap-1 rounded border border-[#22C55E]/40 bg-[#107C10]/20 px-2 py-0.5 text-[11px] font-semibold text-[#86EFAC] whitespace-nowrap">
+                <Trophy className="h-3 w-3" aria-hidden="true" />
+                <span>Mínimo con Game Pass</span>
+              </span>
+            )}
+          </div>
 
           {/* Bloque de precios alineado en la base */}
           <div className="mt-auto pt-4">
             <div className="flex items-end justify-between gap-2 border-t border-[#262B36] pt-3">
-              <div>
-                {deal.isFree ? (
+              <div className="min-w-0">
+                {isFree ? (
                   <>
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-lg font-bold tracking-tight text-[#22D3EE]">
-                        Gratis
-                      </span>
-                    </div>
+                    <span className="font-display text-lg font-bold tracking-tight text-[#22D3EE]">
+                      Gratis
+                    </span>
                     <p className="mt-0.5 text-xs text-[#6B7280]">
                       Juego gratuito
+                    </p>
+                  </>
+                ) : isComingSoon ? (
+                  <>
+                    <span className="font-display text-sm font-bold text-[#F3F4F6]">
+                      Próximamente
+                    </span>
+                    <p className="mt-0.5 truncate text-xs text-[#9CA3AF]">
+                      {deal.releaseDate
+                        ? `Estreno: ${formatSpanishDate(deal.releaseDate)}`
+                        : 'Sin precio aún'}
+                    </p>
+                  </>
+                ) : isBundleOnly ? (
+                  <>
+                    <span className="font-display text-sm font-bold text-[#D1D5DB]">
+                      No disponible por separado
+                    </span>
+                    <p className="mt-0.5 text-xs text-[#6B7280]">
+                      {deal.isGamePass
+                        ? 'Solo con Game Pass o paquete'
+                        : 'Disponible solo en paquete'}
+                    </p>
+                  </>
+                ) : hasGpDeal && deal.gamePassPrice !== null ? (
+                  <>
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                      <span className="font-mono text-lg font-bold tracking-tight text-[#86EFAC] tabular-nums">
+                        {formatMxnCompact(deal.gamePassPrice)}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#86EFAC]">
+                        con Game Pass
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-xs text-[#9CA3AF] tabular-nums">
+                      Público:{' '}
+                      <span
+                        className={
+                          isPublicDiscounted
+                            ? 'font-semibold text-[#F3F4F6]'
+                            : ''
+                        }
+                      >
+                        {formatMxnCompact(deal.currentPrice)}
+                      </span>
                     </p>
                   </>
                 ) : (
@@ -113,17 +180,10 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
                       </span>
                     </div>
 
-                    {isDiscounted ? (
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-mono text-xs text-[#6B7280] line-through tabular-nums">
-                          {formatMxnCompact(deal.basePrice)} {deal.currency}
-                        </span>
-                        {deal.requiresGamePassForDeal && (
-                          <span className="text-[11px] font-semibold text-[#86EFAC]">
-                            con Game Pass
-                          </span>
-                        )}
-                      </div>
+                    {isPublicDiscounted ? (
+                      <p className="mt-0.5 font-mono text-xs text-[#6B7280] line-through tabular-nums">
+                        {formatMxnCompact(deal.basePrice)} {deal.currency}
+                      </p>
                     ) : (
                       <p className="mt-0.5 text-xs text-[#6B7280]">
                         Precio base
@@ -133,12 +193,12 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
                 )}
               </div>
 
-              <div className="text-right">
-                {deal.isFree ? (
+              <div className="shrink-0 text-right">
+                {isFree || isComingSoon || isBundleOnly ? (
                   <p className="text-[11px] text-[#6B7280]">Xbox + PC</p>
-                ) : isDiscounted && deal.dealEndsAt ? (
+                ) : badgeDiscount > 0 && activeDealEnd ? (
                   <p className="text-[11px] text-[#9CA3AF] tabular-nums">
-                    Hasta {formatShortChartDate(deal.dealEndsAt)}
+                    Hasta {formatShortChartDate(activeDealEnd)}
                   </p>
                 ) : (
                   <p className="text-[11px] text-[#6B7280] tabular-nums">
