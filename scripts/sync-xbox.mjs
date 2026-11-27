@@ -24,7 +24,7 @@ const LANGUAGE = 'es-MX';
 const CURRENCY = 'MXN';
 const BATCH_SIZE = 20;
 const BATCH_DELAY_MS = 140;
-const MAX_BROWSE_PAGES = 45;
+const MAX_BROWSE_PAGES = 120;
 
 // Catálogos públicos oficiales de Microsoft (SIGL v2) en México
 const CATALOG_SIGL_LISTS = [
@@ -171,18 +171,20 @@ function parseValidDealEndDate(rawDate) {
 }
 
 function detectPlayAnywhere(product) {
-  // 1. Atributo explícito XPA en Properties.Attributes
+  // 1. Atributo oficial explícito XPA en Properties.Attributes
   const attributes = product?.Properties?.Attributes;
   if (Array.isArray(attributes)) {
-    const hasXpa = attributes.some(
-      (attr) =>
-        typeof attr?.Name === 'string' && attr.Name.toUpperCase() === 'XPA'
-    );
+    const hasXpa = attributes.some((attr) => {
+      const name = typeof attr?.Name === 'string' ? attr.Name.toUpperCase() : '';
+      return name === 'XPA' || name === 'XBOXPLAYANYWHERE';
+    });
     if (hasXpa) return true;
   }
 
-  // 2. Combinación de plataformas permitidas Windows.Xbox + Windows.Desktop
-  const platformSet = new Set();
+  // 2. Paquetes descargables reales (Sku.Properties.Packages) que cubren Consola + PC
+  // NOTA: NO usar Availabilities.Conditions.ClientConditions.AllowedPlatforms porque
+  // ese campo indica dónde se puede COMPRAR en la tienda web, no dónde se puede JUGAR.
+  const packagePlatforms = new Set();
   const skuAvailabilities = product?.DisplaySkuAvailabilities;
   if (Array.isArray(skuAvailabilities)) {
     for (const entry of skuAvailabilities) {
@@ -193,21 +195,7 @@ function detectPlayAnywhere(product) {
           if (Array.isArray(deps)) {
             for (const dep of deps) {
               if (dep?.PlatformName) {
-                platformSet.add(String(dep.PlatformName));
-              }
-            }
-          }
-        }
-      }
-
-      const availabilities = entry?.Availabilities;
-      if (Array.isArray(availabilities)) {
-        for (const avail of availabilities) {
-          const allowed = avail?.Conditions?.ClientConditions?.AllowedPlatforms;
-          if (Array.isArray(allowed)) {
-            for (const plat of allowed) {
-              if (plat?.PlatformName) {
-                platformSet.add(String(plat.PlatformName));
+                packagePlatforms.add(String(dep.PlatformName));
               }
             }
           }
@@ -216,7 +204,10 @@ function detectPlayAnywhere(product) {
     }
   }
 
-  return platformSet.has('Windows.Xbox') && platformSet.has('Windows.Desktop');
+  return (
+    packagePlatforms.has('Windows.Xbox') &&
+    packagePlatforms.has('Windows.Desktop')
+  );
 }
 
 function detectGamePass(product, knownGamePassIds) {
@@ -382,80 +373,169 @@ function extractContinuationToken(payload) {
   return null;
 }
 
+function findPlayAnywhereFilterValue(node) {
+  if (!node || typeof node !== 'object') return null;
+
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findPlayAnywhereFilterValue(item);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  const label = String(
+    node.title || node.label || node.name || node.displayName || node.id || ''
+  );
+  const value = String(node.value || node.filter || node.filterValue || node.id || '');
+  if (
+    (/play\s*anywhere/i.test(label) || /^xpa$/i.test(value) || /playanywhere/i.test(value)) &&
+    (node.encodedFilter || node.filterString || node.value || node.id)
+  ) {
+    return {
+      encodedFilter: node.encodedFilter || node.filterString || null,
+      key: node.groupKey || node.category || node.filterType || null,
+      value: node.value || node.id || 'XPA',
+      raw: node,
+    };
+  }
+
+  for (const child of Object.values(node)) {
+    if (child && typeof child === 'object') {
+      const found = findPlayAnywhereFilterValue(child);
+      if (found) return found;
+    }
+  }
+
+  return null;
+}
+
+async function fetchBrowseRaw(url, body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      ...MS_HEADERS,
+      'Content-Type': 'application/json',
+      'x-ms-api-version': '1.1',
+      Origin: 'https://www.xbox.com',
+      Referer: 'https://www.xbox.com/es-MX/games/browse',
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(18_000),
+  });
+
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(
+      `HTTP ${response.status} ${response.statusText} - ${text.slice(0, 220)}`
+    );
+  }
+  return JSON.parse(text);
+}
+
 async function collectPlayAnywhereFromXboxBrowse() {
   const discovered = new Set();
   const browseUrl = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LANGUAGE}`;
 
-  // Filtro estándar de Xbox.com para Capabilities: XPA (Xbox Play Anywhere)
-  const filterPayloads = [
-    Buffer.from(JSON.stringify({ Capabilities: ['XPA'] })).toString('base64'),
-    Buffer.from(JSON.stringify({ capabilities: ['XPA'] })).toString('base64'),
-  ];
+  try {
+    console.log('Consultando filtros oficiales en Xbox Browse API...');
+    const initPayload = await fetchBrowseRaw(browseUrl, {
+      ChannelKeyToBeUsedInResponse: 'BROWSE_',
+      Filters: 'e30=',
+      ReturnFilters: true,
+    });
 
-  for (const encodedFilters of filterPayloads) {
-    let encodedCT = null;
-    let pagesFetched = 0;
+    const filterRoot =
+      initPayload?.filters ||
+      initPayload?.filterGroups ||
+      initPayload?.facets ||
+      initPayload;
+    const xpaMatch = findPlayAnywhereFilterValue(filterRoot);
 
-    try {
-      console.log('Consultando Xbox Browse API (filtro Xbox Play Anywhere)...');
-      while (pagesFetched < MAX_BROWSE_PAGES) {
-        const body = {
-          ChannelKeyToBeUsedInResponse: 'BROWSE_',
-          Filters: encodedFilters,
-          ReturnFilters: false,
-          ...(encodedCT ? { EncodedCT: encodedCT } : {}),
-        };
+    const candidateFilterStrings = [];
+    if (xpaMatch?.encodedFilter && typeof xpaMatch.encodedFilter === 'string') {
+      candidateFilterStrings.push(xpaMatch.encodedFilter);
+    }
 
-        const payload = await fetchJsonWithRetry(
-          browseUrl,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-ms-api-version': '1.1',
-              Origin: 'https://www.xbox.com',
-              Referer: 'https://www.xbox.com/',
-            },
-            body: JSON.stringify(body),
-          },
-          1
-        );
+    // Formatos documentados en Xbox.com Browse para Capabilities=XPA
+    const xpaFilterCode = xpaMatch?.value || 'XPA';
+    const rawFilterVariants = [
+      `Capabilities=${xpaFilterCode}`,
+      `capabilities=${xpaFilterCode}`,
+      JSON.stringify({ Capabilities: [xpaFilterCode] }),
+    ];
+    for (const raw of rawFilterVariants) {
+      candidateFilterStrings.push(Buffer.from(raw).toString('base64'));
+    }
 
-        const pageIds = extractProductIdsFromBrowsePayload(payload);
-        let newInPage = 0;
-        for (const id of pageIds) {
-          if (!discovered.has(id)) {
-            discovered.add(id);
-            newInPage++;
-          }
-        }
-
-        pagesFetched++;
-        const nextCT = extractContinuationToken(payload);
-
-        if (pagesFetched === 1 && pageIds.size === 0) {
-          break;
-        }
-        if (!nextCT || nextCT === encodedCT || newInPage === 0) {
-          break;
-        }
-        encodedCT = nextCT;
-        await sleep(150);
-      }
-
-      if (discovered.size > 0) {
-        console.log(
-          `  -> Xbox Browse API devolvió ${discovered.size} juegos Play Anywhere en ${pagesFetched} página(s).`
-        );
-        return discovered;
-      }
-    } catch (error) {
-      console.warn(
-        `  [AVISO] Xbox Browse API no respondió con este formato (${formatErrorDetail(
-          error
-        )}).`
+    if (xpaMatch) {
+      console.log(
+        `  -> Filtro Play Anywhere detectado en Xbox.com: ${JSON.stringify({
+          key: xpaMatch.key,
+          value: xpaMatch.value,
+          hasEncoded: Boolean(xpaMatch.encodedFilter),
+        })}`
+      );
+    } else {
+      const topKeys = Object.keys(initPayload || {}).slice(0, 12);
+      console.log(
+        `  -> Respuesta inicial recibida (claves: ${topKeys.join(', ')}). Probando filtro XPA...`
       );
     }
+
+    for (const encodedFilters of candidateFilterStrings) {
+      let encodedCT = null;
+      let pagesFetched = 0;
+
+      try {
+        while (pagesFetched < MAX_BROWSE_PAGES) {
+          const payload = await fetchBrowseRaw(browseUrl, {
+            ChannelKeyToBeUsedInResponse: 'BROWSE_',
+            Filters: encodedFilters,
+            ReturnFilters: false,
+            ...(encodedCT ? { EncodedCT: encodedCT } : {}),
+          });
+
+          const pageIds = extractProductIdsFromBrowsePayload(payload);
+          let newInPage = 0;
+          for (const id of pageIds) {
+            if (!discovered.has(id)) {
+              discovered.add(id);
+              newInPage++;
+            }
+          }
+
+          pagesFetched++;
+          const nextCT = extractContinuationToken(payload);
+
+          if (pagesFetched === 1 && pageIds.size === 0) {
+            break;
+          }
+          if (!nextCT || nextCT === encodedCT || newInPage === 0) {
+            break;
+          }
+          encodedCT = nextCT;
+          await sleep(150);
+        }
+
+        if (discovered.size > 0) {
+          console.log(
+            `  -> Xbox Browse API devolvió ${discovered.size} juegos Play Anywhere en ${pagesFetched} página(s).`
+          );
+          return discovered;
+        }
+      } catch (variantError) {
+        console.warn(
+          `  [AVISO] Variante de filtro XPA rechazada: ${formatErrorDetail(
+            variantError
+          )}`
+        );
+      }
+    }
+  } catch (error) {
+    console.warn(
+      `  [AVISO] Xbox Browse API no disponible (${formatErrorDetail(error)}).`
+    );
   }
 
   return discovered;
@@ -528,7 +608,13 @@ async function fetchCatalogBatch(bigIds) {
   return Array.isArray(payload?.Products) ? payload.Products : [];
 }
 
-async function syncProductToSupabase(supabase, product, knownGamePassIds, stats) {
+async function syncProductToSupabase(
+  supabase,
+  product,
+  knownGamePassIds,
+  rejectedNonXpaIds,
+  stats
+) {
   const productId = product?.ProductId?.toUpperCase();
   const localized = product?.LocalizedProperties?.[0];
   const title = localized?.ProductTitle?.trim();
@@ -538,9 +624,10 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
     return;
   }
 
-  // FILTRO ESTRICTO: Solo guardar títulos Xbox Play Anywhere
+  // FILTRO ESTRICTO: Solo guardar títulos Xbox Play Anywhere reales
   const isPlayAnywhere = detectPlayAnywhere(product);
   if (!isPlayAnywhere) {
+    rejectedNonXpaIds.add(productId);
     stats.skippedNotPlayAnywhere++;
     return;
   }
@@ -677,25 +764,47 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
   }
 }
 
-async function cleanupNonPlayAnywhereRecords(supabase) {
+async function cleanupNonPlayAnywhereRecords(supabase, rejectedNonXpaIds) {
+  let totalRemoved = 0;
+
   try {
-    const { data: removedListings, error: delListingsError } = await supabase
+    const { data: removedFalse, error: delFalseError } = await supabase
       .from('store_listings')
       .delete()
       .eq('is_play_anywhere', false)
       .select('id');
 
-    if (delListingsError) {
+    if (delFalseError) {
       console.warn(
-        `[AVISO] No se pudieron limpiar registros previos sin Play Anywhere: ${delListingsError.message}`
+        `[AVISO] No se pudieron limpiar registros is_play_anywhere=false: ${delFalseError.message}`
       );
-      return;
+    } else {
+      totalRemoved += removedFalse?.length ?? 0;
     }
 
-    const removedCount = removedListings?.length ?? 0;
-    if (removedCount > 0) {
+    const rejectedArray = Array.from(rejectedNonXpaIds);
+    for (let i = 0; i < rejectedArray.length; i += 100) {
+      const chunk = rejectedArray.slice(i, i + 100);
+      const { data: removedChunk, error: delChunkError } = await supabase
+        .from('store_listings')
+        .delete()
+        .eq('platform', 'xbox')
+        .eq('market', MARKET)
+        .in('store_product_id', chunk)
+        .select('id');
+
+      if (delChunkError) {
+        console.warn(
+          `[AVISO] Error al purgar lote de no-Play Anywhere: ${delChunkError.message}`
+        );
+      } else {
+        totalRemoved += removedChunk?.length ?? 0;
+      }
+    }
+
+    if (totalRemoved > 0) {
       console.log(
-        `Limpieza completada: ${removedCount} listados antiguos que no eran Play Anywhere fueron eliminados.`
+        `Limpieza completada: ${totalRemoved} listados que no son Play Anywhere fueron eliminados de Supabase.`
       );
     }
   } catch (err) {
@@ -734,6 +843,7 @@ async function main() {
     `Total de candidatos únicos por verificar en DisplayCatalog MX: ${bigIds.length}`
   );
 
+  const rejectedNonXpaIds = new Set();
   const stats = {
     batchesProcessed: 0,
     productsReceived: 0,
@@ -761,7 +871,13 @@ async function main() {
 
       for (const product of products) {
         try {
-          await syncProductToSupabase(supabase, product, knownGamePassIds, stats);
+          await syncProductToSupabase(
+            supabase,
+            product,
+            knownGamePassIds,
+            rejectedNonXpaIds,
+            stats
+          );
         } catch (itemError) {
           stats.errors++;
           console.error(`  [ERROR producto]`, formatErrorDetail(itemError));
@@ -782,7 +898,7 @@ async function main() {
 
   // Elimina cualquier listado anterior que no sea Xbox Play Anywhere
   if (stats.listingsUpserted > 0) {
-    await cleanupNonPlayAnywhereRecords(supabase);
+    await cleanupNonPlayAnywhereRecords(supabase, rejectedNonXpaIds);
   }
 
   console.log('===========================================================');
