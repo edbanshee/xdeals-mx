@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { BookmarkCheck, Check, Trophy } from 'lucide-react';
-import { useUserLists } from '../contexts/UserListsContext';
-import { sanitizeProductId } from '../services/listsService';
+import { Trophy } from 'lucide-react';
 import type { GameDeal } from '../types/deals';
 import {
   formatMxnCompact,
   formatShortChartDate,
   formatSpanishDate,
 } from '../services/dataService';
-import { LIST_ACCENT_META } from '../types/lists';
-import { CardListPopover } from './CardListPopover';
+import { useCuration } from '../contexts/CurationContext';
+import { CardQuickListsBar } from './CardQuickListsBar';
+import { CurationBadge } from './CurationBadge';
 import { GameCover } from './GameCover';
 import { HandheldBadge } from './HandheldBadge';
 
@@ -19,8 +18,9 @@ interface GameCardProps {
 }
 
 export function GameCard({ deal, onSelect }: GameCardProps) {
-  const { lists, productToListIds, ownedListIds } = useUserLists();
+  const { getCuration } = useCuration();
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const curation = getCuration(deal.storeProductId);
 
   const isAvailable = deal.availabilityStatus === 'available';
   const isFree = deal.availabilityStatus === 'free';
@@ -43,34 +43,18 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
 
   const releaseYear = deal.releaseDate ? deal.releaseDate.slice(0, 4) : null;
 
-  const cleanProductId = sanitizeProductId(deal.storeProductId);
-  const memberListIds = productToListIds.get(cleanProductId);
-  const memberLists =
-    memberListIds && memberListIds.size > 0
-      ? lists.filter((l) => memberListIds.has(l.id))
-      : [];
-  const isOwned = memberLists.some((l) => ownedListIds.has(l.id));
-  const primarySavedList = memberLists[0] ?? null;
-
   return (
     <article
       className={`group relative flex flex-col rounded-xl border border-[#2B303B] bg-[#1A1D22] transition-all duration-150 hover:border-[#3A404E] ${
         popoverOpen ? 'z-30' : 'hover:-translate-y-0.5'
       }`}
     >
-      {/* Control rápido de listas (esquina superior izquierda de portada) */}
-      <CardListPopover
-        productId={deal.storeProductId}
-        title={deal.title}
-        onOpenChange={setPopoverOpen}
-      />
-
       <button
         type="button"
         onClick={() => onSelect(deal)}
-        className="flex h-full flex-col rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#78C894]"
+        className="flex flex-1 flex-col rounded-t-[11px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#78C894]"
       >
-        {/* Portada */}
+        {/* Portada despejada */}
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-[11px] bg-[#121417]">
           <GameCover
             src={deal.coverUrl}
@@ -109,27 +93,10 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
             )}
           </p>
 
-          {/* Etiquetas suaves sin borde (compatibilidad portátil, listas personales, Game Pass y mínimo histórico) */}
+          {/* Etiquetas suaves sin borde (verificación Play Anywhere, compatibilidad portátil, Game Pass y mínimo histórico) */}
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <CurationBadge curation={curation} size="sm" />
             <HandheldBadge status={deal.handheldCompatibility} size="sm" />
-
-            {isOwned ? (
-              <span className="inline-flex items-center gap-1 rounded bg-[#1D2C24] px-2 py-0.5 text-[11px] font-medium text-[#78C894] whitespace-nowrap">
-                <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>Ya lo tengo</span>
-              </span>
-            ) : primarySavedList ? (
-              <span
-                className={`inline-flex max-w-[140px] items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${LIST_ACCENT_META[primarySavedList.accent].softBgClass} ${LIST_ACCENT_META[primarySavedList.accent].softTextClass}`}
-              >
-                <BookmarkCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {memberLists.length === 1
-                    ? primarySavedList.name
-                    : `En ${memberLists.length} listas`}
-                </span>
-              </span>
-            ) : null}
 
             {deal.isGamePass && (
               <span className="inline-flex items-center rounded bg-[#1D2C24] px-2 py-0.5 text-[11px] font-medium text-[#78C894] whitespace-nowrap">
@@ -251,6 +218,13 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
           </div>
         </div>
       </button>
+
+      {/* Barra rápida siempre visible en la base de la tarjeta */}
+      <CardQuickListsBar
+        productId={deal.storeProductId}
+        title={deal.title}
+        onPopoverOpenChange={setPopoverOpen}
+      />
     </article>
   );
 }

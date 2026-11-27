@@ -31,3 +31,7 @@
 10. **Orphaned ListItem Write**: Owner attempts `create` on `/users/{uid}/listItems/nonexistent__9NBLGGH4NNS1` referencing a list that does not exist.
 11. **Composite ID Mismatch / ID Poisoning**: Owner attempts `create` on `/users/{uid}/listItems/wrong_id` where `itemId != listId + '__' + productId` or with invalid characters (`../bad`).
 12. **Terminal Flag Reversion**: Owner attempts `update` on `/users/{uid}` setting `defaultListsSeeded: false` when existing value is `true`.
+13. **Non-Admin Curation Write**: Regular authenticated user attempts `create`, `update`, or `delete` on `/catalogCurations/{productId}`.
+14. **Inconsistent Curation State**: Admin attempts `create` on `/catalogCurations/{productId}` with `status: "verified"` while `crossSave: false`, or `status: "excluded"` while `crossBuy: true`.
+15. **Oversized Curation Note / Ghost Field**: Admin attempts write with `note` > 240 chars or extra field `adminEmail`.
+

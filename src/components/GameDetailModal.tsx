@@ -1,20 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  BadgeCheck,
+  Ban,
   Bookmark,
   Calendar,
   Check,
   ExternalLink,
-  Gamepad2,
+  HelpCircle,
   Layers,
   Loader2,
   LogIn,
-  Monitor,
   Plus,
+  RotateCcw,
+  ShieldCheck,
   Trophy,
   X,
 } from 'lucide-react';
+import { useCuration } from '../contexts/CurationContext';
 import { useUserLists } from '../contexts/UserListsContext';
 import { sanitizeProductId } from '../services/listsService';
+import {
+  CURATION_NOTE_MAX,
+  CURATION_PRESETS,
+  deriveCurationStatus,
+  getCurationBadgeMeta,
+  type CurationPresetId,
+} from '../types/curation';
 import type { GameDeal, PricePoint } from '../types/deals';
 import {
   fetchPriceHistoryForListing,
@@ -23,6 +34,7 @@ import {
 } from '../services/dataService';
 import { LIST_ACCENT_META, LIST_NAME_MAX } from '../types/lists';
 import { getHandheldMeta } from '../utils/handheld';
+import { CurationBadge, CurationStatusIcon } from './CurationBadge';
 import { GameCover } from './GameCover';
 import { HandheldBadge, HandheldStatusIcon } from './HandheldBadge';
 import { PriceHistoryChart } from './PriceHistoryChart';
@@ -44,10 +56,24 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
     createList,
   } = useUserLists();
 
+  const {
+    isAdmin,
+    getCuration,
+    saveCuration,
+    resetCuration,
+    pendingProductIds,
+  } = useCuration();
+
   const [historyPoints, setHistoryPoints] = useState<PricePoint[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [isCreatingList, setIsCreatingList] = useState(false);
+
+  // Estado del editor rápido de curación (solo admin)
+  const [draftCrossBuy, setDraftCrossBuy] = useState(true);
+  const [draftCrossSave, setDraftCrossSave] = useState(true);
+  const [draftSharedAch, setDraftSharedAch] = useState(true);
+  const [draftNote, setDraftNote] = useState('');
 
   useEffect(() => {
     if (!deal) return;
@@ -95,6 +121,23 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
     };
   }, [deal]);
 
+  const activeCuration = deal ? getCuration(deal.storeProductId) : undefined;
+
+  useEffect(() => {
+    if (!deal) return;
+    if (activeCuration) {
+      setDraftCrossBuy(activeCuration.crossBuy);
+      setDraftCrossSave(activeCuration.crossSave);
+      setDraftSharedAch(activeCuration.sharedAchievements);
+      setDraftNote(activeCuration.note);
+    } else {
+      setDraftCrossBuy(true);
+      setDraftCrossSave(true);
+      setDraftSharedAch(true);
+      setDraftNote('');
+    }
+  }, [deal, activeCuration]);
+
   if (!deal) return null;
 
   const isAvailable = deal.availabilityStatus === 'available';
@@ -122,8 +165,50 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
     : deal.dealEndsAt;
 
   const handheldMeta = getHandheldMeta(deal.handheldCompatibility);
+  const curationMeta = getCurationBadgeMeta(activeCuration);
   const cleanProductId = sanitizeProductId(deal.storeProductId);
+  const isSavingCuration = pendingProductIds.has(cleanProductId);
   const memberListIds = productToListIds.get(cleanProductId);
+
+  const draftDerivedStatus = deriveCurationStatus({
+    crossBuy: draftCrossBuy,
+    crossSave: draftCrossSave,
+    sharedAchievements: draftSharedAch,
+  });
+
+  const handleApplyPreset = async (presetId: CurationPresetId) => {
+    const preset = CURATION_PRESETS[presetId];
+    setDraftCrossBuy(preset.flags.crossBuy);
+    setDraftCrossSave(preset.flags.crossSave);
+    setDraftSharedAch(preset.flags.sharedAchievements);
+
+    const ok = await saveCuration({
+      productId: cleanProductId,
+      titleSnapshot: deal.title,
+      crossBuy: preset.flags.crossBuy,
+      crossSave: preset.flags.crossSave,
+      sharedAchievements: preset.flags.sharedAchievements,
+      note: draftNote,
+    });
+    if (ok && presetId === 'excluded') {
+      onClose();
+    }
+  };
+
+  const handleSaveCustomCuration = async (e: FormEvent) => {
+    e.preventDefault();
+    const ok = await saveCuration({
+      productId: cleanProductId,
+      titleSnapshot: deal.title,
+      crossBuy: draftCrossBuy,
+      crossSave: draftCrossSave,
+      sharedAchievements: draftSharedAch,
+      note: draftNote,
+    });
+    if (ok && draftDerivedStatus === 'excluded') {
+      onClose();
+    }
+  };
 
   const handleQuickCreateList = async (e: FormEvent) => {
     e.preventDefault();
@@ -208,6 +293,7 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
 
               {/* Etiquetas suaves sin borde */}
               <div className="flex flex-wrap items-center gap-1.5">
+                <CurationBadge curation={activeCuration} size="md" />
                 <HandheldBadge
                   status={deal.handheldCompatibility}
                   size="md"
@@ -404,19 +490,263 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
                 </p>
               </div>
 
-              {/* Explicación sobria de Xbox Play Anywhere */}
-              <div className="rounded-xl border border-[#2B303B] bg-[#20242C] p-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#7EAAD8]">
-                  <Gamepad2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <Monitor className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Compatible con Xbox Play Anywhere</span>
+              {/* Bloque dedicado: Verificación Xbox Play Anywhere */}
+              <div
+                className={`rounded-xl border p-3.5 ${curationMeta.panelClasses}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className={`flex items-center gap-2 text-xs font-semibold ${curationMeta.titleClasses}`}
+                  >
+                    <CurationStatusIcon
+                      status={curationMeta.effectiveStatus}
+                      className="h-4 w-4 shrink-0"
+                    />
+                    <span>{curationMeta.fullLabel}</span>
+                  </div>
+                  <span className="text-[11px] font-medium text-[#8C94A3]">
+                    Xbox + PC
+                  </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#C9CFD9]">
-                  {isFree
-                    ? 'Título gratuito compatible con Xbox Play Anywhere: juega en consolas Xbox y PC con Windows sincronizando avances y logros.'
-                    : 'Compra digital única en Xbox Store México para jugar en consola Xbox y PC con Windows manteniendo sincronizados tus avances, complementos y logros.'}
+
+                {/* Matriz de los 3 pilares Play Anywhere */}
+                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      {
+                        label: 'Cross-Buy',
+                        value: activeCuration
+                          ? activeCuration.crossBuy
+                          : null,
+                      },
+                      {
+                        label: 'Cross-Save',
+                        value: activeCuration
+                          ? activeCuration.crossSave
+                          : null,
+                      },
+                      {
+                        label: 'Logros',
+                        value: activeCuration
+                          ? activeCuration.sharedAchievements
+                          : null,
+                      },
+                    ] as const
+                  ).map((pillar) => (
+                    <div
+                      key={pillar.label}
+                      className="flex flex-col items-center justify-center rounded-lg bg-[#14171C]/80 px-2 py-2 text-center"
+                    >
+                      <span className="text-[10px] font-medium text-[#9AA2B0]">
+                        {pillar.label}
+                      </span>
+                      <span
+                        className={`mt-1 inline-flex items-center gap-1 text-[11px] font-semibold ${
+                          pillar.value === true
+                            ? 'text-[#78C894]'
+                            : pillar.value === false
+                              ? 'text-[#DF8E92]'
+                              : 'text-[#9AA2B0]'
+                        }`}
+                      >
+                        {pillar.value === true ? (
+                          <>
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            <span>Sí</span>
+                          </>
+                        ) : pillar.value === false ? (
+                          <>
+                            <X className="h-3 w-3" aria-hidden="true" />
+                            <span>No</span>
+                          </>
+                        ) : (
+                          <>
+                            <HelpCircle
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                            <span>Sin comp.</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-[#C9CFD9]">
+                  {curationMeta.description}
                 </p>
+
+                {activeCuration?.note && (
+                  <p className="mt-2 rounded-lg bg-[#14171C]/90 px-2.5 py-2 text-xs leading-relaxed text-[#E5E7EB]">
+                    <span className="font-semibold text-[#A3AAB5]">Nota: </span>
+                    {activeCuration.note}
+                  </p>
+                )}
               </div>
+
+              {/* Editor rápido de curación (visible solo para el administrador) */}
+              {isAdmin && (
+                <form
+                  onSubmit={handleSaveCustomCuration}
+                  className="rounded-xl border border-[#2B303B] bg-[#14171C] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2F4F7]">
+                      <ShieldCheck
+                        className="h-3.5 w-3.5 text-[#78C894]"
+                        aria-hidden="true"
+                      />
+                      <span>Curación rápida (Admin)</span>
+                    </div>
+                    <span className="font-mono text-[10px] text-[#747C89]">
+                      {cleanProductId}
+                    </span>
+                  </div>
+
+                  {/* Atajos de 1 clic */}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isSavingCuration}
+                      onClick={() => void handleApplyPreset('verified')}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-[#1D2C24] px-2 text-[11px] font-medium text-[#78C894] transition-colors hover:bg-[#24392E] disabled:opacity-50"
+                    >
+                      <BadgeCheck className="h-3 w-3" />
+                      <span>Verificado</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingCuration}
+                      onClick={() => void handleApplyPreset('only_cross_buy')}
+                      className="inline-flex h-7 items-center rounded-md bg-[#2D271C] px-2 text-[11px] font-medium text-[#DFB76A] transition-colors hover:bg-[#3A3224] disabled:opacity-50"
+                    >
+                      Solo Cross-Buy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingCuration}
+                      onClick={() => void handleApplyPreset('only_cross_save')}
+                      className="inline-flex h-7 items-center rounded-md bg-[#1E2733] px-2 text-[11px] font-medium text-[#8DB4E2] transition-colors hover:bg-[#263242] disabled:opacity-50"
+                    >
+                      Solo Cross-Save
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingCuration}
+                      onClick={() =>
+                        void handleApplyPreset('no_shared_achievements')
+                      }
+                      className="inline-flex h-7 items-center rounded-md bg-[#2E2023] px-2 text-[11px] font-medium text-[#DF8E92] transition-colors hover:bg-[#3A272B] disabled:opacity-50"
+                    >
+                      Sin logros
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingCuration}
+                      onClick={() => void handleApplyPreset('excluded')}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-[#3A2226] px-2 text-[11px] font-semibold text-[#F0A3A7] transition-colors hover:bg-[#492A2F] disabled:opacity-50"
+                    >
+                      <Ban className="h-3 w-3" />
+                      <span>Descartar</span>
+                    </button>
+                  </div>
+
+                  {/* Interruptores individuales */}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {[
+                      {
+                        label: 'Cross-Buy',
+                        checked: draftCrossBuy,
+                        disabled: false,
+                        toggle: () => setDraftCrossBuy((v) => !v),
+                      },
+                      {
+                        label: 'Cross-Save',
+                        checked: draftCrossSave,
+                        disabled: false,
+                        toggle: () => setDraftCrossSave((v) => !v),
+                      },
+                      {
+                        label: 'Logros compartidos',
+                        checked:
+                          !draftCrossBuy && !draftCrossSave
+                            ? false
+                            : draftSharedAch,
+                        disabled: !draftCrossBuy && !draftCrossSave,
+                        toggle: () => setDraftSharedAch((v) => !v),
+                      },
+                    ].map((flag) => (
+                      <button
+                        key={flag.label}
+                        type="button"
+                        disabled={flag.disabled || isSavingCuration}
+                        aria-pressed={flag.checked}
+                        onClick={flag.toggle}
+                        className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                          flag.checked
+                            ? 'bg-[#222B26] text-[#78C894]'
+                            : 'bg-[#22262E] text-[#9AA2B0] hover:text-white'
+                        }`}
+                      >
+                        {flag.checked ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          <X className="h-3 w-3 text-[#DF8E92]" />
+                        )}
+                        <span>{flag.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Nota pública */}
+                  <div className="mt-2.5">
+                    <input
+                      type="text"
+                      maxLength={CURATION_NOTE_MAX}
+                      value={draftNote}
+                      onChange={(e) => setDraftNote(e.target.value)}
+                      placeholder="Nota pública breve (opcional)..."
+                      aria-label="Nota pública de verificación Play Anywhere"
+                      className="h-8 w-full rounded-lg border border-[#2B303B] bg-[#1A1D22] px-2.5 text-xs text-[#F2F4F7] placeholder-[#747C89] focus:border-[#78C894] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Acciones Guardar / Restablecer */}
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    {activeCuration ? (
+                      <button
+                        type="button"
+                        disabled={isSavingCuration}
+                        onClick={() =>
+                          void resetCuration(cleanProductId, deal.title)
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#22262E] px-2.5 text-xs font-medium text-[#A3AAB5] transition-colors hover:bg-[#2B303B] hover:text-white disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Sin comprobar</span>
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#747C89]">
+                        {draftNote.length}/{CURATION_NOTE_MAX}
+                      </span>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isSavingCuration}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#107C10] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#158A15] disabled:opacity-50"
+                    >
+                      {isSavingCuration ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      <span>Guardar curación</span>
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
 
             {/* Columna derecha: Precios comparados + Gráfica de historial */}

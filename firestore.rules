@@ -19,6 +19,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerified()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'theneonspartan@gmail.com';
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -139,6 +145,51 @@ service cloud.firestore {
         && data.title.size() >= 1
         && data.title.size() <= 200
         && data.addedAt is timestamp;
+    }
+
+    function isValidCatalogCuration(data) {
+      return data.keys().hasAll([
+          'productId',
+          'titleSnapshot',
+          'status',
+          'crossBuy',
+          'crossSave',
+          'sharedAchievements',
+          'note',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId',
+          'titleSnapshot',
+          'status',
+          'crossBuy',
+          'crossSave',
+          'sharedAchievements',
+          'note',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidProductId(data.productId)
+        && data.titleSnapshot is string
+        && data.titleSnapshot.size() >= 1
+        && data.titleSnapshot.size() <= 200
+        && data.status in ['verified', 'partial', 'excluded']
+        && data.crossBuy is bool
+        && data.crossSave is bool
+        && data.sharedAchievements is bool
+        && data.note is string
+        && data.note.size() <= 240
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (data.status == 'verified' && data.crossBuy == true && data.crossSave == true && data.sharedAchievements == true)
+          || (data.status == 'excluded' && data.crossBuy == false && data.crossSave == false)
+          || (data.status == 'partial' && (data.crossBuy == true || data.crossSave == true) && !(data.crossBuy == true && data.crossSave == true && data.sharedAchievements == true))
+        );
     }
 
     function parentUserExists(userId) {
@@ -286,6 +337,44 @@ service cloud.firestore {
           && isOwner(userId)
           && existing().ownerId == request.auth.uid;
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // /catalogCurations/{productId} — Public non-PII Play Anywhere curations
+    // -------------------------------------------------------------------------
+    match /catalogCurations/{productId} {
+      allow get: if isValidProductId(productId);
+
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidProductId(productId)
+        && isValidCatalogCuration(incoming())
+        && incoming().productId == productId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidProductId(productId)
+        && isValidCatalogCuration(incoming())
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleSnapshot',
+          'status',
+          'crossBuy',
+          'crossSave',
+          'sharedAchievements',
+          'note',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin()
+        && isValidProductId(productId);
     }
   }
 }

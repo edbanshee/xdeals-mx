@@ -49,6 +49,7 @@ interface UserListsContextValue {
   ownedListIds: Set<string>;
   pendingKeys: Set<string>;
   toastMessage: string | null;
+  showToast: (message: string) => void;
   dismissToast: () => void;
   clearAuthError: () => void;
   signInWithGoogle: () => Promise<boolean>;
@@ -436,6 +437,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
       ownedListIds,
       pendingKeys,
       toastMessage,
+      showToast,
       dismissToast,
       clearAuthError: () => setAuthError(null),
       signInWithGoogle,
@@ -460,6 +462,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
       ownedListIds,
       pendingKeys,
       toastMessage,
+      showToast,
       dismissToast,
       signInWithGoogle,
       signOutUser,

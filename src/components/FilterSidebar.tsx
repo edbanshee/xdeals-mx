@@ -1,8 +1,11 @@
 import { useEffect } from 'react';
 import {
+  AlertTriangle,
+  BadgeCheck,
   Check,
   EyeOff,
   Gamepad2,
+  HelpCircle,
   Layers,
   LayoutGrid,
   Loader2,
@@ -11,11 +14,13 @@ import {
   Percent,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Tag,
   TrendingDown,
   X,
 } from 'lucide-react';
 import { useUserLists } from '../contexts/UserListsContext';
+import type { CurationFilter } from '../types/curation';
 import type {
   AvailabilityFilter,
   FilterState,
@@ -46,6 +51,15 @@ export interface CatalogCounts {
     playable: number;
     unsupported: number;
     unknown: number;
+  };
+  curation: {
+    all: number;
+    verified: number;
+    partial: number;
+    onlyCrossBuy: number;
+    onlyCrossSave: number;
+    noSharedAchievements: number;
+    unverified: number;
   };
 }
 
@@ -143,6 +157,56 @@ function FilterSections({
       label: 'No probado',
       count: counts.handheld.unknown,
       iconType: 'unknown',
+    },
+  ];
+
+  const curationOptions: Array<{
+    value: CurationFilter;
+    label: string;
+    count: number;
+    tone: 'neutral' | 'green' | 'amber' | 'blue' | 'rose' | 'muted';
+  }> = [
+    {
+      value: 'all',
+      label: 'Todos los activos',
+      count: counts.curation.all,
+      tone: 'neutral',
+    },
+    {
+      value: 'verified',
+      label: 'Verificado completo',
+      count: counts.curation.verified,
+      tone: 'green',
+    },
+    {
+      value: 'partial',
+      label: 'Compatibilidad parcial',
+      count: counts.curation.partial,
+      tone: 'amber',
+    },
+    {
+      value: 'only_cross_buy',
+      label: 'Solo Cross-Buy',
+      count: counts.curation.onlyCrossBuy,
+      tone: 'amber',
+    },
+    {
+      value: 'only_cross_save',
+      label: 'Solo Cross-Save',
+      count: counts.curation.onlyCrossSave,
+      tone: 'blue',
+    },
+    {
+      value: 'no_shared_achievements',
+      label: 'Sin logros compartidos',
+      count: counts.curation.noSharedAchievements,
+      tone: 'rose',
+    },
+    {
+      value: 'unverified',
+      label: 'Sin comprobar',
+      count: counts.curation.unverified,
+      tone: 'muted',
     },
   ];
 
@@ -421,6 +485,110 @@ function FilterSections({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* 1.5. Verificación Play Anywhere (curación manual) */}
+      <section aria-label="Verificación Play Anywhere" className="px-4 py-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-[#A3AAB5]">
+            Verificación Play Anywhere
+          </h3>
+          <span className="text-[11px] text-[#747C89]">Comunidad</span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Filtrar por estado de verificación Play Anywhere"
+          className="mt-2.5 space-y-1"
+        >
+          {curationOptions.map((option) => {
+            const isSelected = filters.curationFilter === option.value;
+            const isSubOption =
+              option.value === 'only_cross_buy' ||
+              option.value === 'only_cross_save' ||
+              option.value === 'no_shared_achievements';
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onUpdateFilter('curationFilter', option.value)}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg py-2 pr-2.5 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
+                  isSubOption ? 'pl-6' : 'pl-2.5'
+                } ${
+                  isSelected
+                    ? 'bg-[#262B35] text-[#F2F4F7]'
+                    : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {option.value === 'verified' ? (
+                    <BadgeCheck
+                      className="h-3.5 w-3.5 shrink-0 text-[#78C894]"
+                      aria-hidden="true"
+                    />
+                  ) : option.value === 'unverified' ? (
+                    <HelpCircle
+                      className="h-3.5 w-3.5 shrink-0 text-[#9AA2B0]"
+                      aria-hidden="true"
+                    />
+                  ) : option.value === 'all' ? (
+                    <ShieldCheck
+                      className="h-3.5 w-3.5 shrink-0 text-[#8C94A3]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <AlertTriangle
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        option.tone === 'blue'
+                          ? 'text-[#8DB4E2]'
+                          : option.tone === 'rose'
+                            ? 'text-[#DF8E92]'
+                            : 'text-[#DFB76A]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="truncate">{option.label}</span>
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-[#8C94A3]">
+                  {option.count.toLocaleString('es-MX')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-2.5 pt-1">
+          <button
+            type="button"
+            aria-pressed={filters.hidePartialPlayAnywhere}
+            onClick={() =>
+              onUpdateFilter(
+                'hidePartialPlayAnywhere',
+                !filters.hidePartialPlayAnywhere
+              )
+            }
+            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
+              filters.hidePartialPlayAnywhere
+                ? 'bg-[#2D271C] text-[#DFB76A]'
+                : 'bg-[#14171C] text-[#C9CFD9] hover:bg-[#22262E] hover:text-white'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Ocultar casos parciales</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums opacity-85">
+              <span>{counts.curation.partial.toLocaleString('es-MX')}</span>
+              {filters.hidePartialPlayAnywhere && (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </span>
+          </button>
         </div>
       </section>
 

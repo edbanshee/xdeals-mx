@@ -164,6 +164,78 @@
         "title",
         "addedAt"
       ]
+    },
+    "CatalogCuration": {
+      "title": "CatalogCuration",
+      "description": "Verificación manual de capacidades reales de Xbox Play Anywhere (Cross-Buy, Cross-Save, Logros compartidos o descarte) indexada por storeProductId.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "storeProductId oficial del juego en Xbox Store (coincide con el ID del documento)."
+        },
+        "titleSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Título de referencia del juego al momento de la curación."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["verified", "partial", "excluded"],
+          "description": "Estado consolidado: verificado completo, parcial o descartado del catálogo público."
+        },
+        "crossBuy": {
+          "type": "boolean",
+          "description": "Indica si una sola compra otorga licencia en consola Xbox y PC."
+        },
+        "crossSave": {
+          "type": "boolean",
+          "description": "Indica si las partidas guardadas se sincronizan entre consola Xbox y PC."
+        },
+        "sharedAchievements": {
+          "type": "boolean",
+          "description": "Indica si consola y PC comparten la misma lista de logros Xbox."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Nota pública breve sobre la verificación o particularidades del juego."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del administrador que guardó la verificación."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de creación asignada por servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo de última actualización asignada por servidor."
+        }
+      },
+      "required": [
+        "productId",
+        "titleSnapshot",
+        "status",
+        "crossBuy",
+        "crossSave",
+        "sharedAchievements",
+        "note",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -184,6 +256,12 @@
         "$ref": "#/entities/UserListItem"
       },
       "description": "Subcolección plana de juegos guardados en listas (itemId = listId + '__' + productId)."
+    },
+    "/catalogCurations/{productId}": {
+      "schema": {
+        "$ref": "#/entities/CatalogCuration"
+      },
+      "description": "Capa pública (sin PII) de curación manual Play Anywhere editable únicamente por el administrador principal."
     }
   }
 }

@@ -7,6 +7,7 @@ import {
   SearchX,
   X,
 } from 'lucide-react';
+import { AdminCurationPanel } from './components/AdminCurationPanel';
 import { CatalogToolbar } from './components/CatalogToolbar';
 import { DemoBanner } from './components/DemoBanner';
 import { FilterSidebar, type CatalogCounts } from './components/FilterSidebar';
@@ -15,9 +16,11 @@ import { GameDetailModal } from './components/GameDetailModal';
 import { Header } from './components/Header';
 import { ListEditorModal } from './components/ListEditorModal';
 import { PaginationBar } from './components/PaginationBar';
+import { useCuration } from './contexts/CurationContext';
 import { useUserLists } from './contexts/UserListsContext';
 import { fetchDeals } from './services/dataService';
 import { sanitizeProductId } from './services/listsService';
+import { matchesCurationFilter } from './types/curation';
 import type { DataSourceMode, FilterState, GameDeal } from './types/deals';
 import type { UserList } from './types/lists';
 
@@ -33,6 +36,8 @@ const INITIAL_FILTERS: FilterState = {
   availabilityFilter: 'all',
   maxPriceMxn: null,
   handheldFilter: 'all',
+  curationFilter: 'all',
+  hidePartialPlayAnywhere: false,
   selectedListId: null,
   hideOwned: false,
   sortBy: 'discount_desc',
@@ -109,6 +114,13 @@ export default function App() {
     dismissToast,
   } = useUserLists();
 
+  const {
+    curationsMap,
+    curationsError,
+    isAdmin,
+    clearCurationsError,
+  } = useCuration();
+
   const [deals, setDeals] = useState<GameDeal[]>([]);
   const [mode, setMode] = useState<DataSourceMode>('demo');
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
@@ -123,6 +135,7 @@ export default function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [listEditorOpen, setListEditorOpen] = useState(false);
   const [editingList, setEditingList] = useState<UserList | null>(null);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -193,6 +206,15 @@ export default function App() {
     [lists, filters.selectedListId]
   );
 
+  // Catálogo público activo: excluye permanentemente juegos marcados como "excluded"
+  const activeDeals = useMemo(() => {
+    if (curationsMap.size === 0) return deals;
+    return deals.filter((deal) => {
+      const pid = sanitizeProductId(deal.storeProductId);
+      return curationsMap.get(pid)?.status !== 'excluded';
+    });
+  }, [deals, curationsMap]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.selectedListId) count++;
@@ -201,6 +223,8 @@ export default function App() {
     if (filters.onlyGamePassDeals) count++;
     if (filters.onlyHistoricalLow) count++;
     if (filters.onlyGamePass) count++;
+    if (filters.curationFilter !== 'all') count++;
+    if (filters.hidePartialPlayAnywhere) count++;
     if (filters.handheldFilter !== 'all') count++;
     if (filters.maxPriceMxn !== null) count++;
     if (filters.availabilityFilter !== 'all') count++;
@@ -227,9 +251,16 @@ export default function App() {
     let unsupported = 0;
     let unknown = 0;
 
+    let curVerified = 0;
+    let curPartial = 0;
+    let curOnlyCrossBuy = 0;
+    let curOnlyCrossSave = 0;
+    let curNoSharedAchievements = 0;
+    let curUnverified = 0;
+
     const catalogProductIds = new Set<string>();
 
-    for (const deal of deals) {
+    for (const deal of activeDeals) {
       const pid = sanitizeProductId(deal.storeProductId);
       catalogProductIds.add(pid);
 
@@ -249,6 +280,18 @@ export default function App() {
       else if (deal.handheldCompatibility === 'playable') playable++;
       else if (deal.handheldCompatibility === 'unsupported') unsupported++;
       else unknown++;
+
+      const cur = curationsMap.get(pid);
+      if (!cur) {
+        curUnverified++;
+      } else if (cur.status === 'verified') {
+        curVerified++;
+      } else if (cur.status === 'partial') {
+        curPartial++;
+        if (cur.crossBuy && !cur.crossSave) curOnlyCrossBuy++;
+        if (!cur.crossBuy && cur.crossSave) curOnlyCrossSave++;
+        if (!cur.sharedAchievements) curNoSharedAchievements++;
+      }
     }
 
     const listCounts: Record<string, number> = {};
@@ -266,7 +309,7 @@ export default function App() {
     }
 
     return {
-      total: deals.length,
+      total: activeDeals.length,
       onSale,
       gamePassDeals,
       historicalLow,
@@ -274,22 +317,31 @@ export default function App() {
       ownedInCatalog,
       listCounts,
       availability: {
-        all: deals.length,
+        all: activeDeals.length,
         available,
         free,
         coming_soon,
         bundle_only,
       },
       handheld: {
-        all: deals.length,
+        all: activeDeals.length,
         playableAny: verified + playable,
         verified,
         playable,
         unsupported,
         unknown,
       },
+      curation: {
+        all: activeDeals.length,
+        verified: curVerified,
+        partial: curPartial,
+        onlyCrossBuy: curOnlyCrossBuy,
+        onlyCrossSave: curOnlyCrossSave,
+        noSharedAchievements: curNoSharedAchievements,
+        unverified: curUnverified,
+      },
     };
-  }, [deals, lists, listIdToProductIds, ownedProductIds]);
+  }, [activeDeals, lists, listIdToProductIds, ownedProductIds, curationsMap]);
 
   const filteredDeals = useMemo(() => {
     const query = filters.searchQuery.trim().toLowerCase();
@@ -297,13 +349,23 @@ export default function App() {
       ? listIdToProductIds.get(filters.selectedListId) ?? new Set<string>()
       : null;
 
-    const matching = deals.filter((deal) => {
+    const matching = activeDeals.filter((deal) => {
       const pid = sanitizeProductId(deal.storeProductId);
+      const curation = curationsMap.get(pid);
 
       if (activeListProducts && !activeListProducts.has(pid)) {
         return false;
       }
       if (filters.hideOwned && ownedProductIds.has(pid)) {
+        return false;
+      }
+      if (
+        !matchesCurationFilter(
+          curation,
+          filters.curationFilter,
+          filters.hidePartialPlayAnywhere
+        )
+      ) {
         return false;
       }
 
@@ -372,7 +434,7 @@ export default function App() {
       }
       return a.title.localeCompare(b.title, 'es-MX');
     });
-  }, [deals, filters, listIdToProductIds, ownedProductIds]);
+  }, [activeDeals, filters, listIdToProductIds, ownedProductIds, curationsMap]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -423,7 +485,8 @@ export default function App() {
     ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
     : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
-  const activeUserNotice = authError || listsError;
+  const activeUserNotice =
+    authError || listsError || (isAdmin ? curationsError : null);
   const isSelectedListEmpty =
     Boolean(selectedList) && (counts.listCounts[selectedList!.id] ?? 0) === 0;
 
@@ -442,13 +505,14 @@ export default function App() {
         onSearchChange={(value) => updateFilter('searchQuery', value)}
         sortBy={filters.sortBy}
         onSortChange={(value) => updateFilter('sortBy', value)}
-        totalCount={deals.length}
+        totalCount={activeDeals.length}
         filteredCount={filteredDeals.length}
         activeFilterCount={activeFilterCount}
         isDesktopSidebarOpen={isDesktopSidebarOpen}
         onToggleDesktopSidebar={toggleDesktopSidebar}
         onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
         onOpenCreateList={openCreateListModal}
+        onOpenAdminCuration={() => setAdminPanelOpen(true)}
       />
 
       {activeUserNotice && (
@@ -458,10 +522,13 @@ export default function App() {
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{activeUserNotice}</span>
             </div>
-            {authError && (
+            {(authError || (isAdmin && curationsError)) && (
               <button
                 type="button"
-                onClick={clearAuthError}
+                onClick={() => {
+                  if (authError) clearAuthError();
+                  else clearCurationsError();
+                }}
                 aria-label="Cerrar aviso"
                 className="rounded p-1 hover:bg-[#3A272B]"
               >
@@ -533,8 +600,8 @@ export default function App() {
                     «{selectedList?.name}» aún no tiene juegos
                   </h2>
                   <p className="mt-1.5 max-w-md text-sm text-[#A3AAB5]">
-                    Usa el ícono de marcador en la esquina superior izquierda de
-                    cualquier tarjeta o abre un juego para guardarlo aquí.
+                    Usa los botones rápidos en la base de cualquier tarjeta o
+                    abre un juego para guardarlo aquí.
                   </p>
                   <button
                     type="button"
@@ -618,6 +685,14 @@ export default function App() {
         onSave={handleSaveList}
         onDelete={handleDeleteList}
       />
+
+      {isAdmin && (
+        <AdminCurationPanel
+          isOpen={adminPanelOpen}
+          onClose={() => setAdminPanelOpen(false)}
+          allDeals={deals}
+        />
+      )}
 
       {toastMessage && (
         <div

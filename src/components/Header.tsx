@@ -10,9 +10,11 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { useCuration } from '../contexts/CurationContext';
 import { useUserLists } from '../contexts/UserListsContext';
 import type { SortOption } from '../types/deals';
 
@@ -28,6 +30,7 @@ interface HeaderProps {
   onToggleDesktopSidebar: () => void;
   onOpenMobileSidebar: () => void;
   onOpenCreateList: () => void;
+  onOpenAdminCuration: () => void;
 }
 
 export function Header({
@@ -42,9 +45,11 @@ export function Header({
   onToggleDesktopSidebar,
   onOpenMobileSidebar,
   onOpenCreateList,
+  onOpenAdminCuration,
 }: HeaderProps) {
   const { user, authReady, isSigningIn, signInWithGoogle, signOutUser, lists } =
     useUserLists();
+  const { isAdmin, curationsList } = useCuration();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -197,8 +202,24 @@ export function Header({
           </div>
         </div>
 
-        {/* Derecha: Cuenta de Google + Marca XPlay Anywhere Deals */}
-        <div className="order-2 flex shrink-0 items-center gap-3 lg:order-3">
+        {/* Derecha: Acceso Curación (solo admin) + Cuenta de Google + Marca XPlay Anywhere Deals */}
+        <div className="order-2 flex shrink-0 items-center gap-2.5 lg:order-3 lg:gap-3">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdminCuration}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#2B303B] bg-[#1D2C24] px-2.5 text-xs font-semibold text-[#78C894] transition-colors hover:border-[#3A4D41] hover:bg-[#24392E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+              title="Abrir administrador de curación Play Anywhere"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Curación</span>
+              {curationsList.length > 0 && (
+                <span className="rounded bg-[#14171C]/70 px-1.5 py-0.5 text-[10px] tabular-nums text-[#C9CFD9]">
+                  {curationsList.length}
+                </span>
+              )}
+            </button>
+          )}
           {authReady && (
             <div ref={menuRef} className="relative">
               {user ? (
@@ -264,6 +285,23 @@ export function Header({
                           />
                           <span>Crear nueva lista</span>
                         </button>
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              onOpenAdminCuration();
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#78C894] transition-colors hover:bg-[#1D2C24]"
+                          >
+                            <ShieldCheck
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>Panel de curación</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"

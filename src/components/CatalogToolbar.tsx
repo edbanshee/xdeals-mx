@@ -22,6 +22,18 @@ const AVAILABILITY_CHIP_LABELS: Record<
   bundle_only: 'Solo en paquete',
 };
 
+const CURATION_CHIP_LABELS: Record<
+  Exclude<FilterState['curationFilter'], 'all'>,
+  string
+> = {
+  verified: 'PA: Verificado',
+  partial: 'PA: Parcial',
+  only_cross_buy: 'PA: Solo Cross-Buy',
+  only_cross_save: 'PA: Solo Cross-Save',
+  no_shared_achievements: 'PA: Sin logros compartidos',
+  unverified: 'PA: Sin comprobar',
+};
+
 export function CatalogToolbar({
   filters,
   selectedListName,
@@ -71,6 +83,20 @@ export function CatalogToolbar({
       id: 'gp',
       label: 'Game Pass',
       onClear: () => onUpdateFilter('onlyGamePass', false),
+    });
+  }
+  if (filters.curationFilter !== 'all') {
+    activeChips.push({
+      id: 'curation',
+      label: CURATION_CHIP_LABELS[filters.curationFilter],
+      onClear: () => onUpdateFilter('curationFilter', 'all'),
+    });
+  }
+  if (filters.hidePartialPlayAnywhere) {
+    activeChips.push({
+      id: 'hide-partial',
+      label: 'Ocultando PA parciales',
+      onClear: () => onUpdateFilter('hidePartialPlayAnywhere', false),
     });
   }
   if (filters.handheldFilter !== 'all') {

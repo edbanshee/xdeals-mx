@@ -1,3 +1,5 @@
+import type { CurationFilter } from './curation';
+
 export type SortOption = 'discount_desc' | 'price_asc' | 'title_asc';
 
 export type AvailabilityStatus =
@@ -77,6 +79,8 @@ export interface FilterState {
   availabilityFilter: AvailabilityFilter;
   maxPriceMxn: number | null;
   handheldFilter: HandheldFilter;
+  curationFilter: CurationFilter;
+  hidePartialPlayAnywhere: boolean;
   selectedListId: string | null;
   hideOwned: boolean;
   sortBy: SortOption;
