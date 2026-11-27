@@ -12,6 +12,7 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -28,6 +29,13 @@ import {
   type UserList,
   type UserListItem,
 } from '../types/lists';
+
+function requireDb(): Firestore {
+  if (!db) {
+    throw new Error('Firebase Firestore no está configurado en este entorno.');
+  }
+  return db;
+}
 
 function toMillis(value: unknown): number {
   if (value instanceof Timestamp) {
@@ -91,9 +99,10 @@ export function makeListItemId(listId: string, productId: string): string {
 export async function ensureUserProfileAndDefaultLists(
   user: User
 ): Promise<void> {
+  const firestore = requireDb();
   const uid = user.uid;
   const userPath = `users/${uid}`;
-  const userRef = doc(db, 'users', uid);
+  const userRef = doc(firestore, 'users', uid);
 
   const displayName = sanitizeText(user.displayName ?? '', 100);
   const email = sanitizeText(user.email ?? 'usuario@google.com', 254);
@@ -107,7 +116,7 @@ export async function ensureUserProfileAndDefaultLists(
   }
 
   if (!existingSnap.exists()) {
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     const now = serverTimestamp();
 
     batch.set(userRef, {
@@ -120,7 +129,7 @@ export async function ensureUserProfileAndDefaultLists(
       updatedAt: now,
     });
 
-    const ownedRef = doc(db, 'users', uid, 'lists', 'owned');
+    const ownedRef = doc(firestore, 'users', uid, 'lists', 'owned');
     batch.set(ownedRef, {
       id: 'owned',
       ownerId: uid,
@@ -132,7 +141,7 @@ export async function ensureUserProfileAndDefaultLists(
       updatedAt: now,
     });
 
-    const wishlistRef = doc(db, 'users', uid, 'lists', 'wishlist');
+    const wishlistRef = doc(firestore, 'users', uid, 'lists', 'wishlist');
     batch.set(wishlistRef, {
       id: 'wishlist',
       ownerId: uid,
@@ -156,7 +165,7 @@ export async function ensureUserProfileAndDefaultLists(
   const alreadySeeded = data?.defaultListsSeeded === true;
 
   if (!alreadySeeded) {
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     const now = serverTimestamp();
 
     batch.update(userRef, {
@@ -167,7 +176,7 @@ export async function ensureUserProfileAndDefaultLists(
       updatedAt: now,
     });
 
-    const ownedRef = doc(db, 'users', uid, 'lists', 'owned');
+    const ownedRef = doc(firestore, 'users', uid, 'lists', 'owned');
     batch.set(ownedRef, {
       id: 'owned',
       ownerId: uid,
@@ -179,7 +188,7 @@ export async function ensureUserProfileAndDefaultLists(
       updatedAt: now,
     });
 
-    const wishlistRef = doc(db, 'users', uid, 'lists', 'wishlist');
+    const wishlistRef = doc(firestore, 'users', uid, 'lists', 'wishlist');
     batch.set(wishlistRef, {
       id: 'wishlist',
       ownerId: uid,
@@ -237,8 +246,12 @@ export function subscribeUserLists(
   onData: (lists: UserList[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  const firestore = requireDb();
   const path = `users/${uid}/lists`;
-  const q = query(collection(db, 'users', uid, 'lists'), where('ownerId', '==', uid));
+  const q = query(
+    collection(firestore, 'users', uid, 'lists'),
+    where('ownerId', '==', uid)
+  );
 
   return onSnapshot(
     q,
@@ -273,9 +286,10 @@ export function subscribeUserListItems(
   onData: (items: UserListItem[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  const firestore = requireDb();
   const path = `users/${uid}/listItems`;
   const q = query(
-    collection(db, 'users', uid, 'listItems'),
+    collection(firestore, 'users', uid, 'listItems'),
     where('ownerId', '==', uid)
   );
 
@@ -327,17 +341,18 @@ export async function createUserList(
   const systemKind = sanitizeSystemKind(payload.systemKind);
   const listId = generateListId();
 
+  const firestore = requireDb();
   const listPath = `users/${uid}/lists/${listId}`;
-  const listRef = doc(db, 'users', uid, 'lists', listId);
+  const listRef = doc(firestore, 'users', uid, 'lists', listId);
   const now = serverTimestamp();
 
   if (initialGame) {
     const productId = sanitizeProductId(initialGame.productId);
     const title = sanitizeText(initialGame.title, ITEM_TITLE_MAX) || 'Juego Xbox';
     const itemId = makeListItemId(listId, productId);
-    const itemRef = doc(db, 'users', uid, 'listItems', itemId);
+    const itemRef = doc(firestore, 'users', uid, 'listItems', itemId);
 
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     batch.set(listRef, {
       id: listId,
       ownerId: uid,
@@ -406,8 +421,9 @@ export async function updateUserList(
   const accent = sanitizeAccent(payload.accent);
   const systemKind = sanitizeSystemKind(payload.systemKind);
 
+  const firestore = requireDb();
   const listPath = `users/${uid}/lists/${listId}`;
-  const listRef = doc(db, 'users', uid, 'lists', listId);
+  const listRef = doc(firestore, 'users', uid, 'lists', listId);
 
   try {
     await updateDoc(listRef, {
@@ -431,20 +447,21 @@ export async function deleteUserList(
     throw new Error('Identificador de lista no válido.');
   }
 
+  const firestore = requireDb();
   const listPath = `users/${uid}/lists/${listId}`;
   const CHUNK_SIZE = 400;
 
   try {
     for (let i = 0; i < itemDocIds.length; i += CHUNK_SIZE) {
       const chunk = itemDocIds.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(db);
+      const batch = writeBatch(firestore);
       for (const itemId of chunk) {
-        batch.delete(doc(db, 'users', uid, 'listItems', itemId));
+        batch.delete(doc(firestore, 'users', uid, 'listItems', itemId));
       }
       await batch.commit();
     }
 
-    await deleteDoc(doc(db, 'users', uid, 'lists', listId));
+    await deleteDoc(doc(firestore, 'users', uid, 'lists', listId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, listPath);
   }
@@ -460,10 +477,11 @@ export async function setGameListMembership(
     throw new Error('Identificador de lista no válido.');
   }
 
+  const firestore = requireDb();
   const productId = sanitizeProductId(game.productId);
   const itemId = makeListItemId(listId, productId);
   const itemPath = `users/${uid}/listItems/${itemId}`;
-  const itemRef = doc(db, 'users', uid, 'listItems', itemId);
+  const itemRef = doc(firestore, 'users', uid, 'listItems', itemId);
 
   if (!shouldBeMember) {
     try {

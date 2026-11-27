@@ -14,7 +14,12 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import {
+  auth,
+  firebaseInitError,
+  googleProvider,
+  isFirebaseConfigured,
+} from '../firebase';
 import {
   createUserList,
   deleteUserList,
@@ -105,6 +110,15 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!auth || !isFirebaseConfigured) {
+      setAuthReady(true);
+      setUser(null);
+      setLists([]);
+      setItems([]);
+      setListsLoading(false);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
@@ -195,6 +209,14 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
   }, [authReady, user]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+    if (!auth || !isFirebaseConfigured) {
+      setAuthError(
+        firebaseInitError ||
+          'Firebase no está configurado en este entorno. Revisa tus variables VITE_FIREBASE_* en Vercel y vuelve a desplegar.'
+      );
+      return false;
+    }
+
     setAuthError(null);
     setIsSigningIn(true);
     try {
@@ -212,13 +234,21 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
       ) {
         return false;
       }
-      if (code === 'auth/popup-blocked') {
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'Este dominio todavía no está autorizado en Firebase Authentication (Dominios autorizados).'
+        );
+      } else if (code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.' || code === 'auth/invalid-api-key') {
+        setAuthError(
+          'La clave VITE_FIREBASE_API_KEY no es válida o está restringida para este dominio en Google Cloud Console.'
+        );
+      } else if (code === 'auth/popup-blocked') {
         setAuthError(
           'Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes e intenta de nuevo.'
         );
       } else {
         setAuthError(
-          'No se pudo iniciar sesión con Google. Intenta nuevamente.'
+          `No se pudo iniciar sesión con Google${code ? ` (${code})` : ''}. Intenta nuevamente.`
         );
       }
       return false;
@@ -228,6 +258,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const signOutUser = useCallback(async () => {
+    if (!auth) return;
     try {
       await signOut(auth);
       showToast('Sesión cerrada');

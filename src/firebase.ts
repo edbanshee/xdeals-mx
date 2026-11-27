@@ -1,6 +1,11 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 
 interface LocalFirebaseAppletConfig {
   projectId?: string;
@@ -22,13 +27,18 @@ const localConfigModules = import.meta.glob<{
 const localConfig: LocalFirebaseAppletConfig =
   Object.values(localConfigModules)[0]?.default ?? {};
 
+function cleanValue(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 function resolveConfigValue(
   envValue: string | undefined,
   fallbackValue: string | undefined
 ): string {
-  const trimmedEnv = envValue?.trim();
-  if (trimmedEnv) return trimmedEnv;
-  return fallbackValue?.trim() ?? '';
+  const cleanedEnv = cleanValue(envValue);
+  if (cleanedEnv) return cleanedEnv;
+  return cleanValue(fallbackValue);
 }
 
 const firebaseConfig: FirebaseOptions = {
@@ -58,17 +68,51 @@ const firebaseConfig: FirebaseOptions = {
   ),
 };
 
-const firestoreDatabaseId = resolveConfigValue(
+const rawDatabaseId = resolveConfigValue(
   import.meta.env.VITE_FIREBASE_DATABASE_ID,
   localConfig.firestoreDatabaseId
 );
+const firestoreDatabaseId =
+  rawDatabaseId && rawDatabaseId !== '(default)' ? rawDatabaseId : '';
 
-const app = initializeApp(firebaseConfig);
+export const missingFirebaseVars: string[] = [];
+if (!firebaseConfig.apiKey) missingFirebaseVars.push('VITE_FIREBASE_API_KEY');
+if (!firebaseConfig.authDomain) {
+  missingFirebaseVars.push('VITE_FIREBASE_AUTH_DOMAIN');
+}
+if (!firebaseConfig.projectId) {
+  missingFirebaseVars.push('VITE_FIREBASE_PROJECT_ID');
+}
+if (!firebaseConfig.appId) missingFirebaseVars.push('VITE_FIREBASE_APP_ID');
 
-export const db = firestoreDatabaseId
-  ? getFirestore(app, firestoreDatabaseId)
-  : getFirestore(app);
-export const auth = getAuth(app);
+let resolvedDb: Firestore | null = null;
+let resolvedAuth: Auth | null = null;
+let initError: string | null = null;
+
+if (missingFirebaseVars.length === 0) {
+  try {
+    const app = initializeApp(firebaseConfig);
+    resolvedDb = firestoreDatabaseId
+      ? getFirestore(app, firestoreDatabaseId)
+      : getFirestore(app);
+    resolvedAuth = getAuth(app);
+  } catch (error) {
+    initError =
+      error instanceof Error
+        ? error.message
+        : 'Error al inicializar Firebase.';
+    console.error('[XPlay Anywhere Deals] Error inicializando Firebase:', error);
+  }
+} else {
+  initError = `Faltan variables de entorno de Firebase: ${missingFirebaseVars.join(', ')}`;
+  console.warn('[XPlay Anywhere Deals]', initError);
+}
+
+export const db: Firestore | null = resolvedDb;
+export const auth: Auth | null = resolvedAuth;
+export const isFirebaseConfigured = Boolean(resolvedDb && resolvedAuth);
+export const firebaseInitError: string | null = initError;
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -106,13 +150,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -125,6 +169,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
+  if (!db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
