@@ -1,8 +1,6 @@
 import {
   ArrowUpDown,
-  Gamepad2,
   Layers,
-  Monitor,
   RotateCcw,
   Tag,
   TrendingDown,
@@ -18,7 +16,9 @@ interface FilterBarProps {
   onResetFilters: () => void;
   totalCount: number;
   filteredCount: number;
-  playAnywhereCount: number;
+  onSaleCount: number;
+  historicalLowCount: number;
+  gamePassCount: number;
 }
 
 export function FilterBar({
@@ -27,10 +27,11 @@ export function FilterBar({
   onResetFilters,
   totalCount,
   filteredCount,
-  playAnywhereCount,
+  onSaleCount,
+  historicalLowCount,
+  gamePassCount,
 }: FilterBarProps) {
   const hasActiveFilters =
-    filters.onlyPlayAnywhere ||
     filters.onlyOnSale ||
     filters.onlyHistoricalLow ||
     filters.onlyGamePass ||
@@ -44,36 +45,12 @@ export function FilterBar({
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
         {/* Chips interactivos */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Toggle destacado: Solo Xbox Play Anywhere */}
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateFilter('onlyPlayAnywhere', !filters.onlyPlayAnywhere)
-            }
-            aria-pressed={filters.onlyPlayAnywhere}
-            className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] ${
-              filters.onlyPlayAnywhere
-                ? 'border-[#22D3EE] bg-[#06B6D4]/20 text-[#67E8F9]'
-                : 'border-[#06B6D4]/45 bg-[#06B6D4]/10 text-[#22D3EE] hover:border-[#22D3EE] hover:bg-[#06B6D4]/15'
-            }`}
-          >
-            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-              <Gamepad2 className="h-3.5 w-3.5" />
-              <span className="text-[10px] opacity-75">+</span>
-              <Monitor className="h-3.5 w-3.5" />
-            </span>
-            <span>Solo Xbox Play Anywhere</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-80">
-              ({playAnywhereCount})
-            </span>
-          </button>
-
           {/* Toggle: En oferta */}
           <button
             type="button"
             onClick={() => onUpdateFilter('onlyOnSale', !filters.onlyOnSale)}
             aria-pressed={filters.onlyOnSale}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
               filters.onlyOnSale
                 ? 'border-[#22C55E] bg-[#107C10]/30 text-[#86EFAC]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -81,6 +58,9 @@ export function FilterBar({
           >
             <Tag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>En oferta</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">
+              ({onSaleCount})
+            </span>
           </button>
 
           {/* Toggle: Mínimo histórico */}
@@ -90,7 +70,7 @@ export function FilterBar({
               onUpdateFilter('onlyHistoricalLow', !filters.onlyHistoricalLow)
             }
             aria-pressed={filters.onlyHistoricalLow}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
               filters.onlyHistoricalLow
                 ? 'border-[#F59E0B] bg-[#F59E0B]/20 text-[#FCD34D]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -98,6 +78,9 @@ export function FilterBar({
           >
             <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Mínimo histórico</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">
+              ({historicalLowCount})
+            </span>
           </button>
 
           {/* Toggle: Incluido en Game Pass */}
@@ -107,7 +90,7 @@ export function FilterBar({
               onUpdateFilter('onlyGamePass', !filters.onlyGamePass)
             }
             aria-pressed={filters.onlyGamePass}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
               filters.onlyGamePass
                 ? 'border-[#22C55E] bg-[#107C10]/30 text-[#86EFAC]'
                 : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
@@ -115,6 +98,9 @@ export function FilterBar({
           >
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Incluido en Game Pass</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">
+              ({gamePassCount})
+            </span>
           </button>
 
           {hasActiveFilters && (
@@ -133,7 +119,7 @@ export function FilterBar({
         <div className="flex items-center justify-between gap-4 lg:justify-end">
           <p className="whitespace-nowrap text-xs text-[#9CA3AF] tabular-nums">
             <span className="font-semibold text-[#F3F4F6]">{filteredCount}</span>{' '}
-            de {totalCount} títulos
+            de {totalCount} juegos Play Anywhere
           </p>
 
           <div className="flex items-center gap-2">

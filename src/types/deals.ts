@@ -1,5 +1,3 @@
-export type Platform = 'xbox' | 'nintendo' | 'playstation';
-
 export type SortOption = 'discount_desc' | 'price_asc' | 'title_asc';
 
 export interface PricePoint {
@@ -17,11 +15,10 @@ export interface GameDeal {
   coverUrl: string | null;
   publisher: string;
   releaseDate: string | null;
-  platform: Platform;
   storeProductId: string;
   market: string;
   currency: string;
-  isPlayAnywhere: boolean;
+  isPlayAnywhere: true;
   isGamePass: boolean;
   basePrice: number;
   currentPrice: number;
@@ -44,7 +41,6 @@ export interface DealsResponse {
 
 export interface FilterState {
   searchQuery: string;
-  onlyPlayAnywhere: boolean;
   onlyOnSale: boolean;
   onlyHistoricalLow: boolean;
   onlyGamePass: boolean;

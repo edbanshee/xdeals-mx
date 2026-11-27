@@ -1,12 +1,16 @@
 /**
- * XDeals MX - Recolector automático de precios de Xbox México (MXN)
+ * XDeals MX - Recolector exclusivo de juegos Xbox Play Anywhere México (MXN)
  *
- * Obtiene `bigIds` combinando múltiples fuentes oficiales de Microsoft Store
- * (Reco Deal/TopPaid, Catálogo oficial Game Pass Console/PC SIGL v2 y catálogo
- * curado de títulos populares/Play Anywhere), consulta metadatos y precios reales
- * en MXN en `displaycatalog.mp.microsoft.com/v7.0/products`, detecta Xbox Play
- * Anywhere y Game Pass, actualiza `games` y `store_listings` en Supabase y guarda
- * `price_history` únicamente cuando el precio cambia.
+ * Combina fuentes oficiales públicas de Microsoft Store / Xbox para descubrir
+ * el catálogo completo de títulos Xbox Play Anywhere:
+ *   1. Xbox Browse API (`emerald.xboxservices.com/xboxcomfd/browse`) filtrado por XPA
+ *   2. Catálogos oficiales SIGL v2 de Consola, PC y Maestro (`catalog.gamepass.com/sigls/v2`)
+ *   3. Semilla prioritaria de grandes éxitos Xbox Play Anywhere
+ *
+ * Luego consulta precios reales en MXN en `displaycatalog.mp.microsoft.com/v7.0/products`,
+ * guarda ÚNICAMENTE títulos verificados como Xbox Play Anywhere (`XPA` o
+ * `Windows.Xbox` + `Windows.Desktop`), limpia cualquier registro previo que no sea
+ * Play Anywhere en Supabase y registra `price_history` solo cuando cambia el precio.
  *
  * Variables de entorno requeridas:
  *   SUPABASE_URL (o VITE_SUPABASE_URL)
@@ -19,47 +23,38 @@ const MARKET = 'MX';
 const LANGUAGE = 'es-MX';
 const CURRENCY = 'MXN';
 const BATCH_SIZE = 20;
-const ITEMS_PER_LIST = 100;
-const MAX_TOTAL_BIGIDS = 500;
-
-const RECO_LISTS = [
-  {
-    name: 'Microsoft Reco - Ofertas (Deal)',
-    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/Deal?Market=${MARKET}&Language=es&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
-  },
-  {
-    name: 'Microsoft Reco - Más vendidos (TopPaid)',
-    url: `https://reco-public.rec.mp.microsoft.com/channels/Reco/V8.0/Lists/Computed/TopPaid?Market=${MARKET}&Language=es&ItemTypes=Game&deviceFamily=Windows.Xbox&count=${ITEMS_PER_LIST}`,
-  },
-];
+const BATCH_DELAY_MS = 140;
+const MAX_BROWSE_PAGES = 45;
 
 // Catálogos públicos oficiales de Microsoft (SIGL v2) en México
 const CATALOG_SIGL_LISTS = [
+  {
+    name: 'Catálogo Game Pass PC MX',
+    url: `https://catalog.gamepass.com/sigls/v2?id=fdd9e2a7-0fee-49f6-ad69-4354098401ff&language=es-mx&market=${MARKET}`,
+    marksGamePass: true,
+  },
   {
     name: 'Catálogo Game Pass Consola MX',
     url: `https://catalog.gamepass.com/sigls/v2?id=f6f1f99f-9b49-4ccd-b3bf-4d9767a77f5e&language=es-mx&market=${MARKET}`,
     marksGamePass: true,
   },
   {
-    name: 'Catálogo Game Pass PC / Play Anywhere MX',
-    url: `https://catalog.gamepass.com/sigls/v2?id=fdd9e2a7-0fee-49f6-ad69-4354098401ff&language=es-mx&market=${MARKET}`,
+    name: 'Catálogo Game Pass Maestro MX',
+    url: `https://catalog.gamepass.com/sigls/v2?id=29a81209-df6f-41fd-a528-2ae6b91f719c&language=es-mx&market=${MARKET}`,
     marksGamePass: true,
   },
 ];
 
-// Lista base de grandes éxitos y títulos clave de Xbox Play Anywhere en MX
-// Garantiza cobertura de los juegos más buscados incluso si Reco falla temporalmente.
-const FEATURED_SEED_BIGIDS = [
+// Semilla curada de títulos populares confirmados como Xbox Play Anywhere
+// (incluye éxitos que no están en Game Pass)
+const PLAY_ANYWHERE_SEED_BIGIDS = [
   '9NKX70BBCDRN', // Forza Horizon 5
   '9NP1P1WFS0LB', // Halo Infinite (Campaña)
   '9P8DL6W0JBB8', // Hades
-  '9MW9469V91LM', // Hollow Knight: Voidheart Edition
-  '9P3J32CTXLRZ', // Elden Ring
-  'BX3M8L83BBRW', // Cyberpunk 2077
+  '9MW9469V91LM', // Hollow Knight: Edición Corazón Vacío
   '9NJRX71M5X9P', // Cuphead
   '9P2N57MC619K', // Sea of Thieves
   '9NKK6Z0K3RH2', // Persona 3 Reload
-  '9N7JCPPCPN37', // Resident Evil 4
   '9NCJSXWWTPMT', // Starfield
   '9NFTC552K3GJ', // Hi-Fi RUSH
   '9P4X1256R84R', // Lies of P
@@ -67,23 +62,30 @@ const FEATURED_SEED_BIGIDS = [
   '9NB722193X22', // Psychonauts 2
   'C2KDNLT2H7DM', // Gears 5
   '9PLKVSWR299F', // Forza Motorsport
-  '9PJTHrnWR6BF', // Grounded
+  '9PJTHRNWR6BF', // Grounded
   '9P923G32248P', // Pentiment
-  'C3D891Z6TNQM', // Stardew Valley
-  'BQSCNS1T8PHQ', // Dead Cells
   '9N1VP62F05N6', // Monster Hunter Rise
   '9N779F1P4D9R', // Persona 5 Royal
   '9N5DV8310XP7', // Metaphor: ReFantazio
   '9PBDC0XZ8TXK', // Dragon Quest XI S
   '9NXCSWLSTLVP', // Yakuza: Like a Dragon
   '9P050F5K6M6K', // Like a Dragon: Infinite Wealth
-  '9PN098QTCLDX', // Alan Wake 2
-  '9ND58LQTG09T', // Baldur's Gate 3
-  '9N2ZDN7NWQKV', // Red Dead Redemption 2
-  'C261457LTTJP', // The Witcher 3: Wild Hunt
-  'BQD5WRR5XGGR', // Sekiro: Shadows Die Twice
-  '9NPHW1G0SS7L', // Diablo IV
-  '9N4DV1L5540T', // Indiana Jones and the Great Circle
+  '9N4DV1L5540T', // Indiana Jones y el Gran Círculo
+  '9NBLGGH4T7GG', // Resident Evil 7 biohazard
+  '9P3J32CTXLRZ', // Verificado por DisplayCatalog (se filtrará si no es XPA)
+  '9N4WZV5S2S8J', // Palworld
+  '9PD5SC6J42C3', // Vampire Survivors
+  '9NBLGGH537BL', // Forza Horizon 4 / clásicos Xbox
+  '9N1718B3Q56D', // Balatro
+  '9P8PSCRQ93L8', // Avowed
+  '9N6X4M4N6G8J', // Senua's Saga: Hellblade II
+  '9NBLGGH404XM', // Halo Wars 2
+  '9NBLGGH51L23', // Gears of War 4
+  '9N4J1B9M97K9', // Age of Empires IV
+  '9N43KF9L7S1S', // Age of Mythology: Retold
+  '9P429004M04M', // Microsoft Flight Simulator 2024
+  '9P9L53J93J34', // Streets of Rage 4
+  '9NBLGGH4R54R', // Recore
 ];
 
 const MS_HEADERS = {
@@ -93,6 +95,10 @@ const MS_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 };
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function formatErrorDetail(error) {
   if (!error) return 'Error desconocido';
@@ -160,7 +166,6 @@ function parseValidDealEndDate(rawDate) {
   const parsed = new Date(rawDate);
   if (Number.isNaN(parsed.getTime())) return null;
   const year = parsed.getUTCFullYear();
-  // Microsoft usa años lejanos como 2799 o 9999 cuando no hay fecha límite real
   if (year < 2020 || year > 2100) return null;
   return parsed.toISOString();
 }
@@ -304,13 +309,17 @@ function extractPricing(product) {
   return pool[0];
 }
 
-async function fetchJsonWithRetry(url, retries = 2) {
+async function fetchJsonWithRetry(url, options = {}, retries = 2) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const response = await fetch(url, {
-        headers: MS_HEADERS,
-        signal: AbortSignal.timeout(15_000),
+        ...options,
+        headers: {
+          ...MS_HEADERS,
+          ...(options.headers || {}),
+        },
+        signal: AbortSignal.timeout(18_000),
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -319,59 +328,157 @@ async function fetchJsonWithRetry(url, retries = 2) {
     } catch (error) {
       lastError = error;
       if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+        await sleep(800 * (attempt + 1));
       }
     }
   }
   throw lastError;
 }
 
-async function collectBigIds() {
-  const uniqueIds = new Set();
-  const knownGamePassIds = new Set();
+/**
+ * Extrae todos los ProductId (bigIds de 12 caracteres) de una respuesta de
+ * `emerald.xboxservices.com/xboxcomfd/browse` para el filtro Play Anywhere (XPA).
+ */
+function extractProductIdsFromBrowsePayload(payload) {
+  const ids = new Set();
 
-  // 1. Semilla prioritaria de grandes éxitos y Xbox Play Anywhere en MX
-  for (const rawId of FEATURED_SEED_BIGIDS) {
-    const id = rawId.trim().toUpperCase();
-    if (id) uniqueIds.add(id);
+  if (payload?.productSummaries && typeof payload.productSummaries === 'object') {
+    for (const key of Object.keys(payload.productSummaries)) {
+      if (/^[A-Z0-9]{12}$/i.test(key)) ids.add(key.toUpperCase());
+    }
   }
-  console.log(
-    `Semilla prioritaria Xbox MX cargada (${uniqueIds.size} títulos clave).`
-  );
 
-  // 2. Fuentes Microsoft Reco (si siguen activas en la red del runner)
-  for (const list of RECO_LISTS) {
-    try {
-      console.log(`Consultando ${list.name}...`);
-      const payload = await fetchJsonWithRetry(list.url);
-      const items = Array.isArray(payload?.Items) ? payload.Items : [];
-      let added = 0;
-      for (const item of items) {
-        const id =
-          typeof item?.Id === 'string' ? item.Id.trim().toUpperCase() : '';
-        if (id && !uniqueIds.has(id)) {
-          uniqueIds.add(id);
-          added++;
+  const channels = payload?.channels;
+  if (channels && typeof channels === 'object') {
+    for (const channel of Object.values(channels)) {
+      const products = Array.isArray(channel?.products) ? channel.products : [];
+      for (const item of products) {
+        const pid = item?.productId || item?.id;
+        if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
+          ids.add(pid.toUpperCase());
         }
       }
-      console.log(
-        `  -> Recibidos ${items.length} elementos (${added} nuevos bigIds).`
-      );
+    }
+  }
+
+  return ids;
+}
+
+function extractContinuationToken(payload) {
+  if (typeof payload?.encodedCT === 'string' && payload.encodedCT.length > 0) {
+    return payload.encodedCT;
+  }
+  const channels = payload?.channels;
+  if (channels && typeof channels === 'object') {
+    for (const channel of Object.values(channels)) {
+      if (
+        typeof channel?.encodedCT === 'string' &&
+        channel.encodedCT.length > 0
+      ) {
+        return channel.encodedCT;
+      }
+    }
+  }
+  return null;
+}
+
+async function collectPlayAnywhereFromXboxBrowse() {
+  const discovered = new Set();
+  const browseUrl = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LANGUAGE}`;
+
+  // Filtro estándar de Xbox.com para Capabilities: XPA (Xbox Play Anywhere)
+  const filterPayloads = [
+    Buffer.from(JSON.stringify({ Capabilities: ['XPA'] })).toString('base64'),
+    Buffer.from(JSON.stringify({ capabilities: ['XPA'] })).toString('base64'),
+  ];
+
+  for (const encodedFilters of filterPayloads) {
+    let encodedCT = null;
+    let pagesFetched = 0;
+
+    try {
+      console.log('Consultando Xbox Browse API (filtro Xbox Play Anywhere)...');
+      while (pagesFetched < MAX_BROWSE_PAGES) {
+        const body = {
+          ChannelKeyToBeUsedInResponse: 'BROWSE_',
+          Filters: encodedFilters,
+          ReturnFilters: false,
+          ...(encodedCT ? { EncodedCT: encodedCT } : {}),
+        };
+
+        const payload = await fetchJsonWithRetry(
+          browseUrl,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-ms-api-version': '1.1',
+              Origin: 'https://www.xbox.com',
+              Referer: 'https://www.xbox.com/',
+            },
+            body: JSON.stringify(body),
+          },
+          1
+        );
+
+        const pageIds = extractProductIdsFromBrowsePayload(payload);
+        let newInPage = 0;
+        for (const id of pageIds) {
+          if (!discovered.has(id)) {
+            discovered.add(id);
+            newInPage++;
+          }
+        }
+
+        pagesFetched++;
+        const nextCT = extractContinuationToken(payload);
+
+        if (pagesFetched === 1 && pageIds.size === 0) {
+          break;
+        }
+        if (!nextCT || nextCT === encodedCT || newInPage === 0) {
+          break;
+        }
+        encodedCT = nextCT;
+        await sleep(150);
+      }
+
+      if (discovered.size > 0) {
+        console.log(
+          `  -> Xbox Browse API devolvió ${discovered.size} juegos Play Anywhere en ${pagesFetched} página(s).`
+        );
+        return discovered;
+      }
     } catch (error) {
       console.warn(
-        `  [AVISO] ${list.name} no disponible (${formatErrorDetail(error)}), continuando con catálogos oficiales.`
+        `  [AVISO] Xbox Browse API no respondió con este formato (${formatErrorDetail(
+          error
+        )}).`
       );
     }
   }
 
-  // 3. Catálogos públicos oficiales Microsoft SIGL v2 (Consola + PC / Play Anywhere)
-  const siglPools = [];
+  return discovered;
+}
+
+async function collectCandidateBigIds() {
+  const uniqueIds = new Set();
+  const knownGamePassIds = new Set();
+
+  // 1. Fuente principal dedicada: Xbox.com Browse API filtrada por XPA
+  const browseXpaIds = await collectPlayAnywhereFromXboxBrowse();
+  for (const id of browseXpaIds) {
+    uniqueIds.add(id);
+  }
+
+  // 2. Catálogos públicos oficiales Microsoft SIGL v2 (Consola + PC + Maestro)
+  // Todos se verifican después en DisplayCatalog para conservar SOLO los Play Anywhere
   for (const list of CATALOG_SIGL_LISTS) {
     try {
       console.log(`Consultando ${list.name}...`);
       const payload = await fetchJsonWithRetry(list.url);
       const entries = Array.isArray(payload) ? payload : [];
-      const ids = [];
+      let added = 0;
       for (const entry of entries) {
         const id =
           typeof entry?.id === 'string' ? entry.id.trim().toUpperCase() : '';
@@ -379,10 +486,14 @@ async function collectBigIds() {
         if (list.marksGamePass) {
           knownGamePassIds.add(id);
         }
-        ids.push(id);
+        if (!uniqueIds.has(id)) {
+          uniqueIds.add(id);
+          added++;
+        }
       }
-      siglPools.push(ids);
-      console.log(`  -> Catálogo recibido (${ids.length} juegos válidos).`);
+      console.log(
+        `  -> Catálogo recibido (${entries.length} registros, +${added} candidatos nuevos).`
+      );
     } catch (error) {
       console.warn(
         `  [AVISO] No se pudo consultar ${list.name}: ${formatErrorDetail(error)}`
@@ -390,35 +501,21 @@ async function collectBigIds() {
     }
   }
 
-  // Intercalar y muestrear de la A a la Z entre Consola y PC/Play Anywhere
-  const maxPoolLen = Math.max(0, ...siglPools.map((pool) => pool.length));
-  const interleaved = [];
-  for (let i = 0; i < maxPoolLen; i++) {
-    for (const pool of siglPools) {
-      if (i < pool.length) interleaved.push(pool[i]);
-    }
-  }
-
-  const remainingSlots = Math.max(0, MAX_TOTAL_BIGIDS - uniqueIds.size);
-  if (remainingSlots > 0 && interleaved.length > 0) {
-    const step = Math.max(1, interleaved.length / remainingSlots);
-    for (
-      let cursor = 0;
-      cursor < interleaved.length && uniqueIds.size < MAX_TOTAL_BIGIDS;
-      cursor += step
-    ) {
-      const id = interleaved[Math.floor(cursor)];
-      if (id) uniqueIds.add(id);
-    }
-    // Completar huecos restantes por si hubo duplicados entre Consola y PC
-    for (const id of interleaved) {
-      if (uniqueIds.size >= MAX_TOTAL_BIGIDS) break;
+  // 3. Semilla curada de éxitos Xbox Play Anywhere
+  let seedAdded = 0;
+  for (const rawId of PLAY_ANYWHERE_SEED_BIGIDS) {
+    const id = rawId.trim().toUpperCase();
+    if (id && !uniqueIds.has(id)) {
       uniqueIds.add(id);
+      seedAdded++;
     }
   }
+  console.log(
+    `Semilla Xbox Play Anywhere verificada (+${seedAdded} candidatos prioritarios).`
+  );
 
   return {
-    bigIds: Array.from(uniqueIds).slice(0, MAX_TOTAL_BIGIDS),
+    bigIds: Array.from(uniqueIds),
     knownGamePassIds,
   };
 }
@@ -437,13 +534,20 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
   const title = localized?.ProductTitle?.trim();
 
   if (!productId || !title) {
-    stats.skipped++;
+    stats.skippedNoPrice++;
+    return;
+  }
+
+  // FILTRO ESTRICTO: Solo guardar títulos Xbox Play Anywhere
+  const isPlayAnywhere = detectPlayAnywhere(product);
+  if (!isPlayAnywhere) {
+    stats.skippedNotPlayAnywhere++;
     return;
   }
 
   const pricing = extractPricing(product);
   if (!pricing) {
-    stats.skipped++;
+    stats.skippedNoPrice++;
     return;
   }
 
@@ -456,7 +560,6 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
   const releaseDate = parseValidReleaseDate(
     product?.MarketProperties?.[0]?.OriginalReleaseDate
   );
-  const isPlayAnywhere = detectPlayAnywhere(product);
   const isGamePass = detectGamePass(product, knownGamePassIds);
   const storeUrl = `https://www.xbox.com/es-MX/games/store/${baseSlug}/${productId}`;
 
@@ -512,7 +615,7 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
         store_product_id: productId,
         market: MARKET,
         currency: CURRENCY,
-        is_play_anywhere: isPlayAnywhere,
+        is_play_anywhere: true,
         is_game_pass: isGamePass,
         base_price: pricing.basePrice,
         current_price: pricing.currentPrice,
@@ -532,8 +635,8 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
   }
 
   stats.listingsUpserted++;
-  if (isPlayAnywhere) stats.playAnywhereCount++;
   if (pricing.currentPrice < pricing.basePrice) stats.dealsCount++;
+  if (isGamePass) stats.gamePassCount++;
 
   // 4. Insertar en `price_history` ÚNICAMENTE si el precio cambió
   const { data: lastHistory, error: historyLookupError } = await supabase
@@ -574,11 +677,37 @@ async function syncProductToSupabase(supabase, product, knownGamePassIds, stats)
   }
 }
 
+async function cleanupNonPlayAnywhereRecords(supabase) {
+  try {
+    const { data: removedListings, error: delListingsError } = await supabase
+      .from('store_listings')
+      .delete()
+      .eq('is_play_anywhere', false)
+      .select('id');
+
+    if (delListingsError) {
+      console.warn(
+        `[AVISO] No se pudieron limpiar registros previos sin Play Anywhere: ${delListingsError.message}`
+      );
+      return;
+    }
+
+    const removedCount = removedListings?.length ?? 0;
+    if (removedCount > 0) {
+      console.log(
+        `Limpieza completada: ${removedCount} listados antiguos que no eran Play Anywhere fueron eliminados.`
+      );
+    }
+  } catch (err) {
+    console.warn('[AVISO] Error durante limpieza:', formatErrorDetail(err));
+  }
+}
+
 async function main() {
-  console.log('=====================================================');
-  console.log('XDeals MX - Inicio de sincronización Xbox México (MXN)');
+  console.log('===========================================================');
+  console.log('XDeals MX - Sincronización Exclusiva Xbox Play Anywhere MX');
   console.log(`Fecha UTC: ${new Date().toISOString()}`);
-  console.log('=====================================================');
+  console.log('===========================================================');
 
   const supabaseUrl =
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -595,24 +724,25 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { bigIds, knownGamePassIds } = await collectBigIds();
+  const { bigIds, knownGamePassIds } = await collectCandidateBigIds();
   if (bigIds.length === 0) {
-    console.error('[ERROR] No se obtuvo ningún bigId para consultar.');
+    console.error('[ERROR] No se obtuvo ningún candidato para consultar.');
     process.exit(1);
   }
 
   console.log(
-    `Total de bigIds únicos por consultar en DisplayCatalog MX: ${bigIds.length} (Game Pass detectados: ${knownGamePassIds.size})`
+    `Total de candidatos únicos por verificar en DisplayCatalog MX: ${bigIds.length}`
   );
 
   const stats = {
     batchesProcessed: 0,
     productsReceived: 0,
     listingsUpserted: 0,
-    playAnywhereCount: 0,
     dealsCount: 0,
+    gamePassCount: 0,
     historyInserted: 0,
-    skipped: 0,
+    skippedNotPlayAnywhere: 0,
+    skippedNoPrice: 0,
     errors: 0,
   };
 
@@ -623,7 +753,7 @@ async function main() {
 
     try {
       console.log(
-        `Procesando lote ${batchNumber}/${totalBatches} (${batch.length} productos)...`
+        `Verificando lote ${batchNumber}/${totalBatches} (${batch.length} candidatos)...`
       );
       const products = await fetchCatalogBatch(batch);
       stats.batchesProcessed++;
@@ -637,6 +767,10 @@ async function main() {
           console.error(`  [ERROR producto]`, formatErrorDetail(itemError));
         }
       }
+
+      if (i + BATCH_SIZE < bigIds.length) {
+        await sleep(BATCH_DELAY_MS);
+      }
     } catch (batchError) {
       stats.errors++;
       console.error(
@@ -646,21 +780,27 @@ async function main() {
     }
   }
 
-  console.log('=====================================================');
-  console.log('Resumen de sincronización Xbox MX:');
-  console.log(`  Lotes procesados:         ${stats.batchesProcessed}`);
-  console.log(`  Productos recibidos:      ${stats.productsReceived}`);
-  console.log(`  Listados actualizados:    ${stats.listingsUpserted}`);
-  console.log(`  Con oferta activa:        ${stats.dealsCount}`);
-  console.log(`  Xbox Play Anywhere:       ${stats.playAnywhereCount}`);
-  console.log(`  Cambios de precio nuevos: ${stats.historyInserted}`);
-  console.log(`  Omitidos (sin precio):    ${stats.skipped}`);
-  console.log(`  Errores:                  ${stats.errors}`);
-  console.log('=====================================================');
+  // Elimina cualquier listado anterior que no sea Xbox Play Anywhere
+  if (stats.listingsUpserted > 0) {
+    await cleanupNonPlayAnywhereRecords(supabase);
+  }
+
+  console.log('===========================================================');
+  console.log('Resumen de sincronización Xbox Play Anywhere MX:');
+  console.log(`  Lotes verificados:              ${stats.batchesProcessed}`);
+  console.log(`  Productos revisados:            ${stats.productsReceived}`);
+  console.log(`  Play Anywhere guardados:        ${stats.listingsUpserted}`);
+  console.log(`  Con oferta activa:              ${stats.dealsCount}`);
+  console.log(`  Incluidos en Game Pass:         ${stats.gamePassCount}`);
+  console.log(`  Cambios de precio nuevos:       ${stats.historyInserted}`);
+  console.log(`  Descartados (no Play Anywhere): ${stats.skippedNotPlayAnywhere}`);
+  console.log(`  Omitidos (sin precio venta):    ${stats.skippedNoPrice}`);
+  console.log(`  Errores:                        ${stats.errors}`);
+  console.log('===========================================================');
 
   if (stats.listingsUpserted === 0) {
     console.error(
-      '[ERROR] No se logró guardar ningún juego en Supabase. Revisa los logs anteriores.'
+      '[ERROR] No se logró guardar ningún juego Play Anywhere en Supabase.'
     );
     process.exit(1);
   }

@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO_DEALS } from '../data/demoDeals';
-import type { DealsResponse, GameDeal, Platform, PricePoint } from '../types/deals';
+import type { DealsResponse, GameDeal, PricePoint } from '../types/deals';
 
 interface RawGameRow {
   id: string;
@@ -21,7 +21,6 @@ interface RawPriceHistoryRow {
 interface RawListingRow {
   id: string;
   game_id: string;
-  platform: Platform;
   store_product_id: string;
   market: string;
   currency: string;
@@ -38,6 +37,7 @@ interface RawListingRow {
   price_history: RawPriceHistoryRow[] | null;
 }
 
+const SUPABASE_PAGE_SIZE = 1000;
 let cachedClient: SupabaseClient | null = null;
 
 function isConfiguredEnvValue(value: string | undefined): boolean {
@@ -110,7 +110,6 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
         new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
     );
 
-  // Garantiza al menos un punto si la tabla de historial aún no tiene filas
   if (history.length === 0) {
     history.push({
       id: `${row.id}-initial`,
@@ -133,11 +132,10 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     coverUrl: game.cover_url,
     publisher: game.publisher || 'Editor no especificado',
     releaseDate: game.release_date,
-    platform: row.platform,
     storeProductId: row.store_product_id,
     market: row.market || 'MX',
     currency: row.currency || 'MXN',
-    isPlayAnywhere: Boolean(row.is_play_anywhere),
+    isPlayAnywhere: true,
     isGamePass: Boolean(row.is_game_pass),
     basePrice,
     currentPrice,
@@ -151,73 +149,87 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
   };
 }
 
-export async function fetchDeals(
-  platform: Platform = 'xbox'
-): Promise<DealsResponse> {
+export async function fetchDeals(): Promise<DealsResponse> {
   const supabase = getSupabaseClient();
 
   if (!supabase) {
     return {
-      deals: DEMO_DEALS.filter((deal) => deal.platform === platform),
+      deals: DEMO_DEALS,
       mode: 'demo',
     };
   }
 
   try {
-    const { data, error } = await supabase
-      .from('store_listings')
-      .select(
-        `
-        id,
-        game_id,
-        platform,
-        store_product_id,
-        market,
-        currency,
-        is_play_anywhere,
-        is_game_pass,
-        base_price,
-        current_price,
-        lowest_price,
-        discount_percent,
-        deal_ends_at,
-        store_url,
-        updated_at,
-        games!inner (
-          id,
-          title,
-          slug,
-          cover_url,
-          publisher,
-          release_date
-        ),
-        price_history (
-          id,
-          base_price,
-          sale_price,
-          recorded_at
-        )
-      `
-      )
-      .eq('platform', platform)
-      .eq('market', 'MX')
-      .order('discount_percent', { ascending: false })
-      .order('current_price', { ascending: true });
+    const allRows: RawListingRow[] = [];
+    let from = 0;
 
-    if (error) {
-      throw error;
+    // Pagina de 1,000 en 1,000 para superar el límite por defecto de PostgREST
+    while (true) {
+      const to = from + SUPABASE_PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from('store_listings')
+        .select(
+          `
+          id,
+          game_id,
+          store_product_id,
+          market,
+          currency,
+          is_play_anywhere,
+          is_game_pass,
+          base_price,
+          current_price,
+          lowest_price,
+          discount_percent,
+          deal_ends_at,
+          store_url,
+          updated_at,
+          games!inner (
+            id,
+            title,
+            slug,
+            cover_url,
+            publisher,
+            release_date
+          ),
+          price_history (
+            id,
+            base_price,
+            sale_price,
+            recorded_at
+          )
+        `
+        )
+        .eq('platform', 'xbox')
+        .eq('market', 'MX')
+        .eq('is_play_anywhere', true)
+        .order('discount_percent', { ascending: false })
+        .order('current_price', { ascending: true })
+        .range(from, to);
+
+      if (error) {
+        throw error;
+      }
+
+      const page = (data ?? []) as unknown as RawListingRow[];
+      allRows.push(...page);
+
+      if (page.length < SUPABASE_PAGE_SIZE) {
+        break;
+      }
+      from += SUPABASE_PAGE_SIZE;
     }
 
-    const mapped = ((data ?? []) as unknown as RawListingRow[])
+    const mapped = allRows
       .map(mapRowToDeal)
       .filter((item): item is GameDeal => item !== null);
 
     if (mapped.length === 0) {
       return {
-        deals: DEMO_DEALS.filter((deal) => deal.platform === platform),
+        deals: DEMO_DEALS,
         mode: 'demo_fallback',
         errorMessage:
-          'Supabase conectado, pero aún no hay juegos guardados. Ejecuta el workflow de GitHub Actions para poblar datos reales.',
+          'Supabase conectado, pero aún no hay juegos Xbox Play Anywhere guardados. Ejecuta el workflow de GitHub Actions para sincronizar.',
       };
     }
 
@@ -235,7 +247,6 @@ export async function fetchDeals(
         message?: string;
         code?: string;
         details?: string;
-        hint?: string;
       };
       const parts = [
         pgErr.code ? `[${pgErr.code}]` : '',
@@ -247,7 +258,7 @@ export async function fetchDeals(
       }
     }
     return {
-      deals: DEMO_DEALS.filter((deal) => deal.platform === platform),
+      deals: DEMO_DEALS,
       mode: 'demo_fallback',
       errorMessage: `Mostrando catálogo demo por error de conexión con Supabase: ${message}`,
     };

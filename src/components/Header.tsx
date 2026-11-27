@@ -1,26 +1,18 @@
-import { Gamepad2, Search, X } from 'lucide-react';
-import type { Platform } from '../types/deals';
+import { Gamepad2, Monitor, Search, X } from 'lucide-react';
 
 interface HeaderProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  activePlatform: Platform;
-  onPlatformChange: (platform: Platform) => void;
 }
 
-export function Header({
-  searchQuery,
-  onSearchChange,
-  activePlatform,
-  onPlatformChange,
-}: HeaderProps) {
+export function Header({ searchQuery, onSearchChange }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-[#262B36] bg-[#0F1115]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
         {/* Marca */}
         <a
           href="#catalogo"
-          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] rounded-md"
+          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#107C10] text-white">
             <Gamepad2 className="h-4.5 w-4.5" aria-hidden="true" />
@@ -31,9 +23,9 @@ export function Header({
         </a>
 
         {/* Buscador instantáneo */}
-        <div className="order-3 w-full lg:order-2 lg:max-w-md lg:flex-1">
+        <div className="order-3 w-full lg:order-2 lg:max-w-lg lg:flex-1">
           <label htmlFor="game-search-input" className="sr-only">
-            Buscar juego por título o publisher
+            Buscar juego Xbox Play Anywhere por título o publisher
           </label>
           <div className="relative">
             <Search
@@ -45,7 +37,7 @@ export function Header({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar título o estudio en Xbox México..."
+              placeholder="Buscar título o estudio Play Anywhere..."
               className="h-10 w-full rounded-lg border border-[#262B36] bg-[#181B22] pl-10 pr-9 text-sm text-[#F3F4F6] placeholder-[#6B7280] transition-colors focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E]"
             />
             {searchQuery && (
@@ -61,48 +53,19 @@ export function Header({
           </div>
         </div>
 
-        {/* Selector de plataformas */}
-        <nav
-          aria-label="Selector de plataformas"
-          className="order-2 flex shrink-0 items-center gap-1 rounded-lg border border-[#262B36] bg-[#181B22] p-1 lg:order-3"
-        >
-          <button
-            type="button"
-            onClick={() => onPlatformChange('xbox')}
-            aria-pressed={activePlatform === 'xbox'}
-            className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
-              activePlatform === 'xbox'
-                ? 'bg-[#107C10] text-white'
-                : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            Xbox
-          </button>
-
-          <button
-            type="button"
-            disabled
-            title="Nintendo eShop México próximamente"
-            className="flex shrink-0 cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-[#6B7280] opacity-75"
-          >
-            <span>Nintendo</span>
-            <span className="hidden text-[10px] font-normal text-[#9CA3AF]/70 sm:inline">
-              Próximamente
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled
-            title="PlayStation Store México próximamente"
-            className="flex shrink-0 cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-[#6B7280] opacity-75"
-          >
-            <span>PlayStation</span>
-            <span className="hidden text-[10px] font-normal text-[#9CA3AF]/70 sm:inline">
-              Próximamente
-            </span>
-          </button>
-        </nav>
+        {/* Enfoque exclusivo Play Anywhere */}
+        <div className="order-2 flex shrink-0 items-center gap-2 whitespace-nowrap text-xs text-[#22D3EE] lg:order-3">
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            <Gamepad2 className="h-3.5 w-3.5" />
+            <span className="text-[10px] text-[#9CA3AF]">+</span>
+            <Monitor className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-semibold">Xbox Play Anywhere</span>
+          <span className="hidden text-[#6B7280] sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="hidden font-mono text-[#9CA3AF] sm:inline">MXN</span>
+        </div>
       </div>
     </header>
   );

@@ -1,21 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, SearchX } from 'lucide-react';
+import { ChevronDown, RotateCcw, SearchX } from 'lucide-react';
 import { DemoBanner } from './components/DemoBanner';
 import { FilterBar } from './components/FilterBar';
 import { GameCard } from './components/GameCard';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { Header } from './components/Header';
 import { fetchDeals } from './services/dataService';
-import type {
-  DataSourceMode,
-  FilterState,
-  GameDeal,
-  Platform,
-} from './types/deals';
+import type { DataSourceMode, FilterState, GameDeal } from './types/deals';
+
+const PAGE_SIZE = 48;
 
 const INITIAL_FILTERS: FilterState = {
   searchQuery: '',
-  onlyPlayAnywhere: false,
   onlyOnSale: false,
   onlyHistoricalLow: false,
   onlyGamePass: false,
@@ -26,7 +22,7 @@ function CatalogSkeleton() {
   return (
     <div
       className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-      aria-label="Cargando catálogo de ofertas"
+      aria-label="Cargando catálogo Xbox Play Anywhere"
     >
       {Array.from({ length: 8 }).map((_, idx) => (
         <div
@@ -37,7 +33,7 @@ function CatalogSkeleton() {
           <div className="space-y-3 p-4">
             <div className="h-4 w-3/4 animate-pulse rounded bg-[#262B36]" />
             <div className="h-3 w-1/2 animate-pulse rounded bg-[#262B36]/70" />
-            <div className="pt-4 border-t border-[#262B36] flex items-center justify-between">
+            <div className="flex items-center justify-between border-t border-[#262B36] pt-4">
               <div className="h-5 w-24 animate-pulse rounded bg-[#262B36]" />
               <div className="h-3 w-16 animate-pulse rounded bg-[#262B36]/70" />
             </div>
@@ -49,20 +45,20 @@ function CatalogSkeleton() {
 }
 
 export default function App() {
-  const [activePlatform, setActivePlatform] = useState<Platform>('xbox');
   const [deals, setDeals] = useState<GameDeal[]>([]);
   const [mode, setMode] = useState<DataSourceMode>('demo');
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
   const [showBanner, setShowBanner] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedDeal, setSelectedDeal] = useState<GameDeal | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
 
-    fetchDeals(activePlatform).then((result) => {
+    fetchDeals().then((result) => {
       if (!isMounted) return;
       setDeals(result.deals);
       setMode(result.mode);
@@ -73,23 +69,32 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [activePlatform]);
+  }, []);
 
   const updateFilter = <K extends keyof FilterState>(
     key: K,
     value: FilterState[K]
   ) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
+    setVisibleCount(PAGE_SIZE);
   };
 
   const resetFilters = () => {
     setFilters(INITIAL_FILTERS);
+    setVisibleCount(PAGE_SIZE);
   };
 
-  const playAnywhereCount = useMemo(
-    () => deals.filter((deal) => deal.isPlayAnywhere).length,
-    [deals]
-  );
+  const counts = useMemo(() => {
+    let onSale = 0;
+    let historicalLow = 0;
+    let gamePass = 0;
+    for (const deal of deals) {
+      if (deal.discountPercent > 0) onSale++;
+      if (deal.isHistoricalLow) historicalLow++;
+      if (deal.isGamePass) gamePass++;
+    }
+    return { onSale, historicalLow, gamePass };
+  }, [deals]);
 
   const filteredDeals = useMemo(() => {
     const query = filters.searchQuery.trim().toLowerCase();
@@ -100,7 +105,6 @@ export default function App() {
         const inPublisher = deal.publisher.toLowerCase().includes(query);
         if (!inTitle && !inPublisher) return false;
       }
-      if (filters.onlyPlayAnywhere && !deal.isPlayAnywhere) return false;
       if (filters.onlyOnSale && deal.discountPercent <= 0) return false;
       if (filters.onlyHistoricalLow && !deal.isHistoricalLow) return false;
       if (filters.onlyGamePass && !deal.isGamePass) return false;
@@ -121,6 +125,13 @@ export default function App() {
     });
   }, [deals, filters]);
 
+  const visibleDeals = useMemo(
+    () => filteredDeals.slice(0, visibleCount),
+    [filteredDeals, visibleCount]
+  );
+
+  const remainingCount = Math.max(0, filteredDeals.length - visibleDeals.length);
+
   return (
     <div className="flex min-h-screen flex-col bg-[#0F1115] text-[#F3F4F6]">
       {showBanner && (
@@ -134,8 +145,6 @@ export default function App() {
       <Header
         searchQuery={filters.searchQuery}
         onSearchChange={(value) => updateFilter('searchQuery', value)}
-        activePlatform={activePlatform}
-        onPlatformChange={setActivePlatform}
       />
 
       <FilterBar
@@ -144,7 +153,9 @@ export default function App() {
         onResetFilters={resetFilters}
         totalCount={deals.length}
         filteredCount={filteredDeals.length}
-        playAnywhereCount={playAnywhereCount}
+        onSaleCount={counts.onSale}
+        historicalLowCount={counts.historicalLow}
+        gamePassCount={counts.gamePass}
       />
 
       <main
@@ -160,11 +171,11 @@ export default function App() {
               aria-hidden="true"
             />
             <h2 className="mt-4 font-display text-lg font-bold text-[#F3F4F6]">
-              No encontramos juegos con esos filtros
+              No encontramos juegos Play Anywhere con esos filtros
             </h2>
             <p className="mt-1.5 max-w-md text-sm text-[#9CA3AF]">
               Prueba quitar alguno de los filtros activos o buscar con otro
-              término para ver el catálogo completo de Xbox México.
+              término para ver todo el catálogo de Xbox Play Anywhere México.
             </p>
             <button
               type="button"
@@ -176,21 +187,40 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredDeals.map((deal) => (
-              <GameCard
-                key={deal.listingId}
-                deal={deal}
-                onSelect={setSelectedDeal}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {visibleDeals.map((deal) => (
+                <GameCard
+                  key={deal.listingId}
+                  deal={deal}
+                  onSelect={setSelectedDeal}
+                />
+              ))}
+            </div>
+
+            {remainingCount > 0 && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#262B36] bg-[#181B22] px-6 text-sm font-semibold text-[#F3F4F6] transition-colors hover:border-[#374151] hover:bg-[#1F242E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                >
+                  <span>
+                    Mostrar más juegos ({remainingCount} restantes)
+                  </span>
+                  <ChevronDown className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
 
       <footer className="border-t border-[#262B36] bg-[#0F1115]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[#6B7280] sm:flex-row sm:px-6 lg:px-8">
-          <p>XDeals MX — Precios digitales en MXN para Xbox México.</p>
+          <p>
+            XDeals MX — Catálogo exclusivo de juegos Xbox Play Anywhere en MXN.
+          </p>
           <p>
             No afiliado a Microsoft ni Xbox. Los precios finales se confirman en
             Xbox Store.
