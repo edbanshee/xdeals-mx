@@ -235,10 +235,24 @@ function detectPlayAnywhere(product) {
   );
 }
 
-function hasSubscriptionSignal(obj) {
+function isSubscriptionProductId(rawId, extraPassIds = null) {
+  const id = String(rawId || '').trim().toUpperCase();
+  if (!id) return false;
+  if (SUBSCRIPTION_BIGIDS.has(id)) return true;
+  if (/^CFQ7TTC0/i.test(id)) return true;
+  if (extraPassIds && extraPassIds.has(id)) return true;
+  return false;
+}
+
+function hasSubscriptionSignal(obj, extraPassIds = null) {
   if (!obj || typeof obj !== 'object') return false;
 
-  const tags = obj?.Properties?.MerchandisingTags || obj?.merchandisingTags || obj?.tags;
+  const tags =
+    obj?.Properties?.MerchandisingTags ||
+    obj?.merchandisingTags ||
+    obj?.tags ||
+    obj?.badges ||
+    obj?.filters;
   if (
     Array.isArray(tags) &&
     tags.some((tag) =>
@@ -257,9 +271,11 @@ function hasSubscriptionSignal(obj) {
     [];
   if (Array.isArray(remediations) && remediations.length > 0) {
     for (const rem of remediations) {
-      const bigId = String(rem?.BigId || rem?.bigId || '').toUpperCase();
-      if (bigId && SUBSCRIPTION_BIGIDS.has(bigId)) return true;
-      const text = `${rem?.Description || ''} ${rem?.Type || ''} ${bigId}`;
+      const bigId = String(
+        rem?.BigId || rem?.bigId || rem?.productId || rem?.ProductId || ''
+      ).toUpperCase();
+      if (isSubscriptionProductId(bigId, extraPassIds)) return true;
+      const text = `${rem?.Description || ''} ${rem?.Type || ''} ${rem?.type || ''} ${bigId}`;
       if (/game\s*pass|xgp|ea\s*play|gold|upsell|subscription/i.test(text)) {
         return true;
       }
@@ -270,10 +286,11 @@ function hasSubscriptionSignal(obj) {
     obj?.AffirmationId ||
       obj?.affirmationId ||
       obj?.affirmationProductId ||
+      obj?.passProductId ||
       obj?.Properties?.AffirmationId ||
       ''
   ).toUpperCase();
-  if (affirmationId && SUBSCRIPTION_BIGIDS.has(affirmationId)) {
+  if (isSubscriptionProductId(affirmationId, extraPassIds)) {
     return true;
   }
 
@@ -281,6 +298,7 @@ function hasSubscriptionSignal(obj) {
     obj?.OrderManagementData?.Price?.Eligibility ||
       obj?.eligibility ||
       obj?.priceType ||
+      obj?.discountedBy ||
       ''
   );
   if (/game\s*pass|xgp|gold|ea\s*play|subscription|member/i.test(eligibility)) {
@@ -290,8 +308,10 @@ function hasSubscriptionSignal(obj) {
   const resourceSets = obj?.Conditions?.ResourceSetIds;
   if (
     Array.isArray(resourceSets) &&
-    resourceSets.some((id) =>
-      /game\s*pass|xgp|gold|ea\s*play|subscription/i.test(String(id))
+    resourceSets.some(
+      (id) =>
+        isSubscriptionProductId(id, extraPassIds) ||
+        /game\s*pass|xgp|gold|ea\s*play|subscription/i.test(String(id))
     )
   ) {
     return true;
@@ -335,35 +355,89 @@ function detectGamePassIncluded(product, knownGamePassIds, browseSummary) {
 }
 
 /**
- * Extrae un resumen compacto del objeto `productSummaries[bigId]` devuelto por
- * `emerald.xboxservices.com/xboxcomfd/browse` para conocer la clasificación oficial
- * de precios públicos vs descuentos exclusivos `con GAME PASS` de Xbox.com.
+ * Extrae un resumen compacto del objeto de resumen devuelto por
+ * `emerald.xboxservices.com/xboxcomfd/browse` o `productSummaries` para conocer
+ * la clasificación oficial de precios públicos vs descuentos exclusivos `con GAME PASS`.
  */
-function summarizeBrowseProduct(raw) {
+function summarizeBrowseProduct(rawInput, productIdHint = null) {
+  const raw = rawInput?.data && typeof rawInput.data === 'object' ? rawInput.data : rawInput;
   if (!raw || typeof raw !== 'object') return null;
 
-  const purchaseables = Array.isArray(raw?.specificPrices?.purchaseable)
-    ? raw.specificPrices.purchaseable
+  const resolvedId = String(
+    productIdHint || raw?.productId || raw?.id || raw?.bigId || ''
+  ).toUpperCase();
+
+  const includedPassesSet = new Set(
+    Array.isArray(raw?.includedWithPassesProductIds)
+      ? raw.includedWithPassesProductIds.map((id) => String(id).toUpperCase())
+      : []
+  );
+
+  const topRemediations = Array.isArray(raw?.specificPrices?.remediations)
+    ? raw.specificPrices.remediations
     : [];
+  const remediationIdsSet = new Set(
+    topRemediations
+      .map((r) => String(r?.remediationId || r?.id || '').toUpperCase())
+      .filter(Boolean)
+  );
+
+  const includedInGamePass = Boolean(
+    raw?.includedInGamePass ||
+      includedPassesSet.size > 0 ||
+      topRemediations.length > 0 ||
+      (Array.isArray(raw?.passMetadata?.passes) && raw.passMetadata.passes.length > 0)
+  );
+
+  const rawPurchaseables = [];
+  if (Array.isArray(raw?.specificPrices?.purchaseable)) {
+    rawPurchaseables.push(...raw.specificPrices.purchaseable);
+  } else if (
+    raw?.specificPrices &&
+    typeof raw.specificPrices === 'object' &&
+    (raw.specificPrices.listPrice !== undefined || raw.specificPrices.msrp !== undefined)
+  ) {
+    rawPurchaseables.push(raw.specificPrices);
+  }
+  if (rawPurchaseables.length === 0) {
+    if (Array.isArray(raw?.prices)) {
+      rawPurchaseables.push(...raw.prices);
+    } else if (raw?.price && typeof raw.price === 'object') {
+      rawPurchaseables.push(raw.price);
+    }
+  }
 
   const parsedPrices = [];
-  for (const p of purchaseables) {
-    const listPrice = Number(p?.listPrice);
-    const msrp = Number(p?.msrp);
+  for (const p of rawPurchaseables) {
+    if (!p || typeof p !== 'object') continue;
+    const listPrice = Number(p?.listPrice ?? p?.salePrice ?? p?.currentPrice);
+    const msrp = Number(p?.msrp ?? p?.basePrice ?? p?.listPrice);
     if (Number.isNaN(listPrice) && Number.isNaN(msrp)) continue;
+
+    const affId = String(
+      p?.affirmationProductId || p?.affirmationId || p?.passProductId || ''
+    ).toUpperCase();
+    const remId = String(p?.remediationId || '').toUpperCase();
+    const isDiscounted =
+      !Number.isNaN(listPrice) && !Number.isNaN(msrp) && listPrice < msrp - 0.01;
 
     const hasGamePassBadge = Boolean(
       p?.hasXGPBadge ||
         p?.isGamePass ||
+        p?.isGamePassDiscount ||
         p?.isSubscriptionPrice ||
+        p?.isDiscountedByPass ||
+        p?.isMemberDiscount ||
+        p?.isGoldDiscount ||
         p?.remediationRequired ||
+        (remId && remediationIdsSet.has(remId)) ||
         (Array.isArray(p?.remediations) && p.remediations.length > 0) ||
         (Array.isArray(p?.affirmations) && p.affirmations.length > 0) ||
+        isSubscriptionProductId(affId, includedPassesSet) ||
+        (affId && isDiscounted && includedInGamePass) ||
+        hasSubscriptionSignal(p, includedPassesSet) ||
         /game\s*pass|xgp|ea\s*play|gold|member|subscription/i.test(
-          `${p?.priceType || ''} ${p?.eligibility || ''} ${p?.affirmationProductId || ''} ${p?.affirmationId || ''} ${JSON.stringify(p?.tags || p?.badges || '')}`
-        ) ||
-        SUBSCRIPTION_BIGIDS.has(
-          String(p?.affirmationProductId || p?.affirmationId || '').toUpperCase()
+          `${p?.priceType || ''} ${p?.eligibility || ''} ${p?.discountedBy || ''} ${affId} ${JSON.stringify(p?.tags || p?.badges || p?.filters || '')}`
         )
     );
 
@@ -371,27 +445,23 @@ function summarizeBrowseProduct(raw) {
       listPrice: Number.isNaN(listPrice) ? 0 : Number(listPrice.toFixed(2)),
       msrp: Number.isNaN(msrp) ? 0 : Number(msrp.toFixed(2)),
       discountPercentage: Number(p?.discountPercentage ?? 0),
-      endDate: parseValidDealEndDate(p?.endDate || p?.endDateUtc),
+      endDate: parseValidDealEndDate(
+        p?.endDate || p?.endDateUtc || p?.endDateTimeUtc
+      ),
       hasGamePassBadge,
       rawMeta: {
         priceType: p?.priceType ?? null,
         hasXGPBadge: p?.hasXGPBadge ?? null,
-        affirmationProductId: p?.affirmationProductId ?? null,
+        eligibility: p?.eligibility ?? null,
+        affirmationProductId: p?.affirmationProductId ?? p?.affirmationId ?? null,
         remediationRequired: p?.remediationRequired ?? null,
         hasRemediations: Array.isArray(p?.remediations)
           ? p.remediations.length
           : 0,
+        filters: Array.isArray(p?.filters) ? p.filters : null,
       },
     });
   }
-
-  const includedInGamePass = Boolean(
-    raw?.includedInGamePass ||
-      (Array.isArray(raw?.includedWithPassesProductIds) &&
-        raw.includedWithPassesProductIds.length > 0) ||
-      (Array.isArray(raw?.specificPrices?.remediations) &&
-        raw.specificPrices.remediations.length > 0)
-  );
 
   const coverUrl =
     raw?.images?.titledHeroArt?.url ||
@@ -401,13 +471,15 @@ function summarizeBrowseProduct(raw) {
     null;
 
   return {
-    title: raw?.title || null,
-    releaseDate: parseValidReleaseDate(raw?.releaseDate),
+    title: raw?.title || raw?.productTitle || null,
+    releaseDate: parseValidReleaseDate(raw?.releaseDate || raw?.originalReleaseDate),
     isPreOrder: Boolean(raw?.isPreOrder || raw?.availability === 'PreOrder'),
     isBundle: Boolean(raw?.isBundle),
     includedInGamePass,
     coverUrl,
     purchaseables: parsedPrices,
+    rawSpecificPrices:
+      resolvedId === '9MW15L8FRT9P' ? raw?.specificPrices ?? raw?.price ?? null : null,
   };
 }
 
@@ -418,9 +490,14 @@ function summarizeBrowseProduct(raw) {
  *  - Estado de disponibilidad (`available`, `free`, `coming_soon`, `bundle_only`)
  */
 function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseDate) {
-  const publicPaid = [];
+  const browsePublicPaid = [];
+  const browseGamePassPaid = [];
+  const dcPublicPaid = [];
+  const dcGamePassPaid = [];
   const publicFree = [];
-  const gamePassPaid = [];
+
+  // Mapa auxiliar de fechas de fin de oferta desde DisplayCatalog por precio exacto
+  const dcEndDateByPrice = new Map();
 
   // 1. Evaluar precios oficiales de Xbox Browse (`specificPrices.purchaseable`)
   if (browseSummary && Array.isArray(browseSummary.purchaseables)) {
@@ -443,9 +520,9 @@ function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseD
       };
 
       if (p.hasGamePassBadge) {
-        gamePassPaid.push(candidate);
+        browseGamePassPaid.push(candidate);
       } else {
-        publicPaid.push(candidate);
+        browsePublicPaid.push(candidate);
       }
     }
   }
@@ -501,20 +578,66 @@ function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseD
           dealEndsAt: endDate,
         };
 
+        if (endDate) {
+          const priceKey = candidate.currentPrice.toFixed(2);
+          if (!dcEndDateByPrice.has(priceKey)) {
+            dcEndDateByPrice.set(priceKey, endDate);
+          }
+        }
+
         if (isMemberOnly) {
-          gamePassPaid.push(candidate);
+          dcGamePassPaid.push(candidate);
         } else {
-          publicPaid.push(candidate);
+          dcPublicPaid.push(candidate);
         }
       }
     }
   }
 
-  // 3. Regla de desambiguación clave para juegos incluidos en Game Pass:
-  // En DisplayCatalog MX, Xbox suele devolver la oferta del 20% "con Game Pass"
-  // junto con el precio base público en el mismo SKU sin marcar `RemediationRequired`.
-  // Si el juego está en Game Pass, Browse reporta Game Pass badge (o existen dos
-  // precios distintos donde el menor es un descuento de suscriptor), separamos ambos.
+  // Enriquecer fechas de fin de oferta en candidatos de Browse cuando DisplayCatalog sí la trae
+  const enrichWithEndDate = (c) => {
+    if (c.dealEndsAt || c.currentPrice >= c.basePrice) return c;
+    const matchedEnd = dcEndDateByPrice.get(c.currentPrice.toFixed(2)) || null;
+    return matchedEnd ? { ...c, dealEndsAt: matchedEnd } : c;
+  };
+
+  const hasBrowseClassification =
+    browsePublicPaid.length > 0 || browseGamePassPaid.length > 0;
+
+  let publicPaid = [];
+  let gamePassPaid = [];
+
+  if (hasBrowseClassification) {
+    // Priorizar la clasificación oficial de Xbox Browse para evitar que DisplayCatalog
+    // contamine `publicPaid` con un precio exclusivo `con GAME PASS`.
+    gamePassPaid = [
+      ...browseGamePassPaid.map(enrichWithEndDate),
+      ...dcGamePassPaid,
+    ];
+
+    const isFlaggedAsGamePassPrice = (priceVal) =>
+      gamePassPaid.some((gp) => Math.abs(gp.currentPrice - priceVal) < 0.02);
+
+    if (browsePublicPaid.length > 0) {
+      publicPaid = browsePublicPaid.map(enrichWithEndDate);
+    } else {
+      publicPaid = dcPublicPaid.filter(
+        (c) => !isFlaggedAsGamePassPrice(c.currentPrice)
+      );
+    }
+  } else {
+    gamePassPaid = [...dcGamePassPaid];
+    const isFlaggedAsGamePassPrice = (priceVal) =>
+      gamePassPaid.some((gp) => Math.abs(gp.currentPrice - priceVal) < 0.02);
+
+    publicPaid = dcPublicPaid.filter(
+      (c) => !isFlaggedAsGamePassPrice(c.currentPrice)
+    );
+  }
+
+  // 3. Regla de desambiguación secundaria para juegos incluidos en Game Pass:
+  // Si existen dos precios distintos en `publicPaid` donde el mayor equivale al MSRP
+  // y el menor comparte el mismo MSRP (clásico 10–20% de descuento de suscriptor).
   if (
     isGamePassIncluded &&
     gamePassPaid.length === 0 &&
@@ -532,8 +655,6 @@ function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseD
     );
     const lowest = sortedDistinct[0];
     const highest = sortedDistinct[sortedDistinct.length - 1];
-    // Si la disponibilidad de precio completo equivale al MSRP y existe otra rebajada
-    // con el mismo MSRP (clásico 10–20% de descuento para miembros Game Pass)
     if (
       lowest &&
       highest &&
@@ -542,12 +663,8 @@ function resolveDualPricing(product, browseSummary, isGamePassIncluded, releaseD
       Math.abs(lowest.basePrice - highest.basePrice) < 0.02
     ) {
       gamePassPaid.push(lowest);
-      publicPaid.splice(
-        0,
-        publicPaid.length,
-        ...publicPaid.filter(
-          (c) => Math.abs(c.currentPrice - lowest.currentPrice) > 0.01
-        )
+      publicPaid = publicPaid.filter(
+        (c) => Math.abs(c.currentPrice - lowest.currentPrice) > 0.01
       );
     }
   }
@@ -650,28 +767,80 @@ async function fetchJsonWithRetry(url, options = {}, retries = 2) {
   throw lastError;
 }
 
-function extractProductIdsAndSummaries(payload, idsSet, summariesMap) {
-  if (payload?.productSummaries && typeof payload.productSummaries === 'object') {
-    for (const [key, rawSummary] of Object.entries(payload.productSummaries)) {
-      if (/^[A-Z0-9]{12}$/i.test(key)) {
-        const up = key.toUpperCase();
+function ingestSummaryContainer(container, idsSet, summariesMap) {
+  if (!container || typeof container !== 'object') return;
+
+  if (Array.isArray(container)) {
+    for (const rawItem of container) {
+      const s = rawItem?.data && typeof rawItem.data === 'object' ? rawItem.data : rawItem;
+      if (!s || typeof s !== 'object') continue;
+      const pid = s.productId || s.id || s.bigId || s.ProductId;
+      if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
+        const up = pid.toUpperCase();
         idsSet.add(up);
-        const parsed = summarizeBrowseProduct(rawSummary);
+        if (s.specificPrices || s.price || s.prices || s.title || s.productTitle) {
+          const parsed = summarizeBrowseProduct(s, up);
+          if (parsed) summariesMap.set(up, parsed);
+        }
+      }
+    }
+    return;
+  }
+
+  for (const [key, rawItem] of Object.entries(container)) {
+    const s = rawItem?.data && typeof rawItem.data === 'object' ? rawItem.data : rawItem;
+    const candidatePid = /^[A-Z0-9]{12}$/i.test(key)
+      ? key
+      : s?.productId || s?.id || s?.bigId || s?.ProductId;
+    if (typeof candidatePid === 'string' && /^[A-Z0-9]{12}$/i.test(candidatePid)) {
+      const up = candidatePid.toUpperCase();
+      idsSet.add(up);
+      if (
+        s &&
+        typeof s === 'object' &&
+        (s.specificPrices || s.price || s.prices || s.title || s.productTitle)
+      ) {
+        const parsed = summarizeBrowseProduct(s, up);
         if (parsed) summariesMap.set(up, parsed);
       }
     }
   }
+}
 
-  const channels = payload?.channels;
+function extractProductIdsAndSummaries(payload, idsSet, summariesMap) {
+  if (!payload || typeof payload !== 'object') return;
+
+  if (payload.productSummaries) {
+    ingestSummaryContainer(payload.productSummaries, idsSet, summariesMap);
+  }
+  if (payload.products) {
+    ingestSummaryContainer(payload.products, idsSet, summariesMap);
+  }
+
+  const channels = payload.channels;
   if (channels && typeof channels === 'object') {
     for (const rawChannel of Object.values(channels)) {
       const ch = rawChannel?.data || rawChannel;
+      if (ch?.productSummaries) {
+        ingestSummaryContainer(ch.productSummaries, idsSet, summariesMap);
+      }
       const products = Array.isArray(ch?.products) ? ch.products : [];
       for (const item of products) {
         const pid =
-          typeof item === 'string' ? item : item?.productId || item?.id;
+          typeof item === 'string'
+            ? item
+            : item?.productId || item?.id || item?.bigId;
         if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
-          idsSet.add(pid.toUpperCase());
+          const up = pid.toUpperCase();
+          idsSet.add(up);
+          if (
+            item &&
+            typeof item === 'object' &&
+            (item.specificPrices || item.price || item.prices)
+          ) {
+            const parsed = summarizeBrowseProduct(item, up);
+            if (parsed) summariesMap.set(up, parsed);
+          }
         }
       }
     }
@@ -802,12 +971,25 @@ async function collectPlayAnywhereWithPlaywright() {
     });
 
     let capturedRequest = null;
+    let capturedSummariesRequest = null;
     let latestEncodedCT = null;
     let latestTotalItems = null;
     let capturedResponses = 0;
+    const observedXboxFdEndpoints = new Set();
 
     page.on('request', (req) => {
       const url = req.url();
+      if (/emerald\.xboxservices\.com\/xboxcomfd\//i.test(url)) {
+        try {
+          const u = new URL(url);
+          if (observedXboxFdEndpoints.size < 12) {
+            observedXboxFdEndpoints.add(`${req.method()} ${u.pathname}`);
+          }
+        } catch {
+          // ignorar
+        }
+      }
+
       if (req.method() === 'POST' && /xboxcomfd\/browse/i.test(url)) {
         const postData = req.postData();
         if (postData) {
@@ -827,19 +1009,47 @@ async function collectPlayAnywhereWithPlaywright() {
           }
         }
       }
+
+      if (
+        /xboxcomfd\/(?:productSummaries|products)/i.test(url) &&
+        !capturedSummariesRequest
+      ) {
+        let parsedBody = null;
+        const postData = req.postData();
+        if (postData) {
+          try {
+            parsedBody = JSON.parse(postData);
+          } catch {
+            parsedBody = null;
+          }
+        }
+        capturedSummariesRequest = {
+          method: req.method(),
+          url,
+          headers: sanitizeBrowserHeaders(req.headers()),
+          body: parsedBody,
+        };
+      }
     });
 
     page.on('response', async (res) => {
       const url = res.url();
-      if (!/xboxcomfd\/browse/i.test(url) || !res.ok()) return;
+      if (
+        !/xboxcomfd\/(?:browse|productSummaries|products)/i.test(url) ||
+        !res.ok()
+      ) {
+        return;
+      }
       try {
         const json = await res.json();
         capturedResponses++;
         extractProductIdsAndSummaries(json, discovered, browseSummariesMap);
 
-        const meta = extractChannelMetaFromBrowsePayload(json);
-        if (meta.encodedCT) latestEncodedCT = meta.encodedCT;
-        if (meta.totalItems !== null) latestTotalItems = meta.totalItems;
+        if (/xboxcomfd\/browse/i.test(url)) {
+          const meta = extractChannelMetaFromBrowsePayload(json);
+          if (meta.encodedCT) latestEncodedCT = meta.encodedCT;
+          if (meta.totalItems !== null) latestTotalItems = meta.totalItems;
+        }
       } catch {
         // ignorar respuestas no JSON
       }
@@ -855,15 +1065,53 @@ async function collectPlayAnywhereWithPlaywright() {
       .catch(() => {});
     await sleep(2500);
 
-    // Extraer estado inicial de __PRELOADED_STATE__ (incluyendo productSummaries de página 1)
+    // Extraer estado inicial de __PRELOADED_STATE__ (soporta Arreglo, Mapa y envoltorios `.data`)
     const domSnapshot = await page.evaluate(() => {
       const ids = new Set();
       const rawSummaries = {};
       let preloadedCT = null;
       let preloadedTotal = null;
 
+      const pickSummaryFields = (s, pid) => ({
+        productId: pid,
+        title: s.title || s.productTitle || null,
+        releaseDate: s.releaseDate || s.originalReleaseDate || null,
+        isPreOrder: s.isPreOrder ?? null,
+        isBundle: s.isBundle ?? null,
+        includedInGamePass: s.includedInGamePass ?? null,
+        includedWithPassesProductIds: s.includedWithPassesProductIds ?? null,
+        availability: s.availability ?? null,
+        images: s.images ?? null,
+        specificPrices: s.specificPrices ?? null,
+        price: s.price ?? null,
+        prices: s.prices ?? null,
+        badges: s.badges ?? null,
+        passMetadata: s.passMetadata ?? null,
+      });
+
+      const tryRecordSummary = (rawItem, keyHint = null) => {
+        const s =
+          rawItem?.data && typeof rawItem.data === 'object'
+            ? rawItem.data
+            : rawItem;
+        if (!s || typeof s !== 'object') return false;
+        const pid =
+          (typeof keyHint === 'string' && /^[A-Z0-9]{12}$/i.test(keyHint)
+            ? keyHint
+            : null) ||
+          s.productId ||
+          s.id ||
+          s.bigId;
+        if (typeof pid !== 'string' || !/^[A-Z0-9]{12}$/i.test(pid)) return false;
+        if (!s.specificPrices && !s.price && !s.prices) return false;
+        const up = pid.toUpperCase();
+        ids.add(up);
+        rawSummaries[up] = pickSummaryFields(s, up);
+        return true;
+      };
+
       try {
-        const state = window.__PRELOADED_STATE__;
+        const state = window.__PRELOADED_STATE__ || window.__INITIAL_STATE__;
         const channels =
           state?.core2?.channels || state?.channels || state?.core?.channels;
         if (channels && typeof channels === 'object') {
@@ -873,9 +1121,12 @@ async function collectPlayAnywhereWithPlaywright() {
             const products = Array.isArray(ch?.products) ? ch.products : [];
             for (const item of products) {
               const pid =
-                typeof item === 'string' ? item : item?.productId || item?.id;
+                typeof item === 'string'
+                  ? item
+                  : item?.productId || item?.id || item?.bigId;
               if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
                 ids.add(pid.toUpperCase());
+                tryRecordSummary(item, pid);
               }
             }
             if (typeof ch?.encodedCT === 'string' && ch.encodedCT.length > 0) {
@@ -889,26 +1140,34 @@ async function collectPlayAnywhereWithPlaywright() {
           }
         }
 
-        const summarySources = [
-          state?.core2?.products?.productSummaries,
-          state?.core?.products?.productSummaries,
-          state?.productSummaries,
-        ];
-        for (const src of summarySources) {
-          if (src && typeof src === 'object') {
-            for (const [pid, summary] of Object.entries(src)) {
-              if (/^[A-Z0-9]{12}$/i.test(pid) && summary && typeof summary === 'object') {
-                rawSummaries[pid.toUpperCase()] = {
-                  title: summary.title,
-                  releaseDate: summary.releaseDate,
-                  isPreOrder: summary.isPreOrder,
-                  isBundle: summary.isBundle,
-                  includedInGamePass: summary.includedInGamePass,
-                  includedWithPassesProductIds: summary.includedWithPassesProductIds,
-                  availability: summary.availability,
-                  images: summary.images,
-                  specificPrices: summary.specificPrices,
-                };
+        // Búsqueda acotada en __PRELOADED_STATE__ para encontrar `productSummaries` sin importar su ruta exacta
+        if (state && typeof state === 'object') {
+          const queue = [{ node: state, depth: 0 }];
+          const visited = new Set();
+          let steps = 0;
+
+          while (queue.length > 0 && steps < 18000) {
+            const { node, depth } = queue.shift();
+            if (!node || typeof node !== 'object' || visited.has(node)) continue;
+            visited.add(node);
+            steps++;
+
+            if (Array.isArray(node)) {
+              for (let idx = 0; idx < node.length; idx++) {
+                const item = node[idx];
+                if (item && typeof item === 'object') {
+                  if (!tryRecordSummary(item) && depth < 7 && idx < 80) {
+                    queue.push({ node: item, depth: depth + 1 });
+                  }
+                }
+              }
+            } else {
+              for (const [k, v] of Object.entries(node)) {
+                if (!v || typeof v !== 'object') continue;
+                if (tryRecordSummary(v, k)) continue;
+                if (depth < 7) {
+                  queue.push({ node: v, depth: depth + 1 });
+                }
               }
             }
           }
@@ -938,7 +1197,7 @@ async function collectPlayAnywhereWithPlaywright() {
 
     for (const id of domSnapshot.ids) discovered.add(id);
     for (const [pid, rawSum] of Object.entries(domSnapshot.rawSummaries || {})) {
-      const parsed = summarizeBrowseProduct(rawSum);
+      const parsed = summarizeBrowseProduct(rawSum, pid);
       if (parsed) browseSummariesMap.set(pid, parsed);
     }
     if (!latestEncodedCT && domSnapshot.preloadedCT) {
@@ -982,6 +1241,8 @@ async function collectPlayAnywhereWithPlaywright() {
           if (capturedRequest) break;
           await sleep(400);
         }
+        // Esperar brevemente por si Xbox dispara un POST posterior de `productSummaries`
+        await sleep(900);
       }
     }
 
@@ -1004,7 +1265,7 @@ async function collectPlayAnywhereWithPlaywright() {
         `  -> Petición real capturada: Channel=${reqBody.ChannelKeyToBeUsedInResponse || 'BROWSE_'} | Filters=${filterPreview} | hasCT=${Boolean(latestEncodedCT || reqBody.EncodedCT)}`
       );
 
-      // Reproducir la paginación completa DENTRO del navegador recolectando IDs + productSummaries
+      // Reproducir la paginación completa DENTRO del navegador recolectando IDs + productSummaries (Arreglo y Mapa)
       const paginationResult = await page.evaluate(
         async ({
           apiUrl,
@@ -1021,6 +1282,76 @@ async function collectPlayAnywhereWithPlaywright() {
           let pages = 0;
           let totalItems = null;
           let stopReason = 'fin_de_paginas';
+          let firstPageShape = null;
+
+          const pickSummaryFields = (s, pid) => ({
+            productId: pid,
+            title: s.title || s.productTitle || null,
+            releaseDate: s.releaseDate || s.originalReleaseDate || null,
+            isPreOrder: s.isPreOrder ?? null,
+            isBundle: s.isBundle ?? null,
+            includedInGamePass: s.includedInGamePass ?? null,
+            includedWithPassesProductIds: s.includedWithPassesProductIds ?? null,
+            availability: s.availability ?? null,
+            images: s.images ?? null,
+            specificPrices: s.specificPrices ?? null,
+            price: s.price ?? null,
+            prices: s.prices ?? null,
+            badges: s.badges ?? null,
+            passMetadata: s.passMetadata ?? null,
+          });
+
+          const ingestContainer = (container) => {
+            if (!container || typeof container !== 'object') return 0;
+            let addedHere = 0;
+
+            if (Array.isArray(container)) {
+              for (const rawItem of container) {
+                const s =
+                  rawItem?.data && typeof rawItem.data === 'object'
+                    ? rawItem.data
+                    : rawItem;
+                if (!s || typeof s !== 'object') continue;
+                const pid = s.productId || s.id || s.bigId || s.ProductId;
+                if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
+                  const up = pid.toUpperCase();
+                  if (!collected.has(up)) {
+                    collected.add(up);
+                    addedHere++;
+                  }
+                  if (s.specificPrices || s.price || s.prices || s.title) {
+                    summaries[up] = pickSummaryFields(s, up);
+                  }
+                }
+              }
+              return addedHere;
+            }
+
+            for (const [k, rawItem] of Object.entries(container)) {
+              const s =
+                rawItem?.data && typeof rawItem.data === 'object'
+                  ? rawItem.data
+                  : rawItem;
+              const pid = /^[A-Z0-9]{12}$/i.test(k)
+                ? k
+                : s?.productId || s?.id || s?.bigId || s?.ProductId;
+              if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
+                const up = pid.toUpperCase();
+                if (!collected.has(up)) {
+                  collected.add(up);
+                  addedHere++;
+                }
+                if (
+                  s &&
+                  typeof s === 'object' &&
+                  (s.specificPrices || s.price || s.prices || s.title)
+                ) {
+                  summaries[up] = pickSummaryFields(s, up);
+                }
+              }
+            }
+            return addedHere;
+          };
 
           while (pages < maxPages && currentCT) {
             const payloadBody = {
@@ -1042,36 +1373,40 @@ async function collectPlayAnywhereWithPlaywright() {
             }
 
             const data = await res.json();
+
+            if (!firstPageShape) {
+              const ps = data?.productSummaries;
+              const sampleItem = Array.isArray(ps)
+                ? ps[0]
+                : ps && typeof ps === 'object'
+                  ? Object.values(ps)[0]
+                  : null;
+              const sampleObj =
+                sampleItem?.data && typeof sampleItem.data === 'object'
+                  ? sampleItem.data
+                  : sampleItem;
+              firstPageShape = {
+                topKeys: Object.keys(data || {}).slice(0, 12),
+                psType: Array.isArray(ps)
+                  ? `array(${ps.length})`
+                  : ps && typeof ps === 'object'
+                    ? `object(${Object.keys(ps).length})`
+                    : String(typeof ps),
+                sampleKeys:
+                  sampleObj && typeof sampleObj === 'object'
+                    ? Object.keys(sampleObj).slice(0, 15)
+                    : [],
+              };
+            }
+
             let pageNew = 0;
             let nextCT =
               typeof data?.encodedCT === 'string' && data.encodedCT.length > 0
                 ? data.encodedCT
                 : null;
 
-            if (data?.productSummaries && typeof data.productSummaries === 'object') {
-              for (const [k, s] of Object.entries(data.productSummaries)) {
-                if (/^[A-Z0-9]{12}$/i.test(k)) {
-                  const up = k.toUpperCase();
-                  if (!collected.has(up)) {
-                    collected.add(up);
-                    pageNew++;
-                  }
-                  if (s && typeof s === 'object') {
-                    summaries[up] = {
-                      title: s.title,
-                      releaseDate: s.releaseDate,
-                      isPreOrder: s.isPreOrder,
-                      isBundle: s.isBundle,
-                      includedInGamePass: s.includedInGamePass,
-                      includedWithPassesProductIds: s.includedWithPassesProductIds,
-                      availability: s.availability,
-                      images: s.images,
-                      specificPrices: s.specificPrices,
-                    };
-                  }
-                }
-              }
-            }
+            pageNew += ingestContainer(data?.productSummaries);
+            pageNew += ingestContainer(data?.products);
 
             const channels = data?.channels;
             if (channels && typeof channels === 'object') {
@@ -1085,15 +1420,25 @@ async function collectPlayAnywhereWithPlaywright() {
                 if (typeof ch?.encodedCT === 'string' && ch.encodedCT.length > 0) {
                   nextCT = ch.encodedCT;
                 }
+                pageNew += ingestContainer(ch?.productSummaries);
                 const products = Array.isArray(ch?.products) ? ch.products : [];
                 for (const item of products) {
                   const pid =
-                    typeof item === 'string' ? item : item?.productId || item?.id;
+                    typeof item === 'string'
+                      ? item
+                      : item?.productId || item?.id || item?.bigId;
                   if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
                     const up = pid.toUpperCase();
                     if (!collected.has(up)) {
                       collected.add(up);
                       pageNew++;
+                    }
+                    if (
+                      item &&
+                      typeof item === 'object' &&
+                      (item.specificPrices || item.price || item.prices)
+                    ) {
+                      summaries[up] = pickSummaryFields(item, up);
                     }
                   }
                 }
@@ -1121,6 +1466,7 @@ async function collectPlayAnywhereWithPlaywright() {
             pages,
             totalItems,
             stopReason,
+            firstPageShape,
           };
         },
         {
@@ -1136,8 +1482,178 @@ async function collectPlayAnywhereWithPlaywright() {
 
       for (const id of paginationResult.ids) discovered.add(id);
       for (const [pid, rawSum] of Object.entries(paginationResult.summaries || {})) {
-        const parsed = summarizeBrowseProduct(rawSum);
+        const parsed = summarizeBrowseProduct(rawSum, pid);
         if (parsed) browseSummariesMap.set(pid, parsed);
+      }
+
+      if (paginationResult.firstPageShape) {
+        console.log(
+          `  -> Estructura browse pág.1: keys=${JSON.stringify(paginationResult.firstPageShape.topKeys)} | productSummaries=${paginationResult.firstPageShape.psType} | sampleKeys=${JSON.stringify(paginationResult.firstPageShape.sampleKeys)}`
+        );
+      }
+
+      // Si `xboxcomfd/browse` solo devolvió IDs (o faltan resúmenes de precio),
+      // hidratar los IDs faltantes vía `xboxcomfd/productSummaries` desde el mismo navegador.
+      const missingSummaryIds = Array.from(discovered).filter(
+        (id) => !browseSummariesMap.has(id)
+      );
+
+      if (
+        missingSummaryIds.length > 0 &&
+        (capturedSummariesRequest || browseSummariesMap.size < discovered.size * 0.85)
+      ) {
+        const hydrateResult = await page.evaluate(
+          async ({
+            idsToHydrate,
+            summariesReq,
+            fallbackHeaders,
+            locale,
+          }) => {
+            const hydrated = {};
+            const BATCH = 50;
+            let statusNote = 'ok';
+            let batchesOk = 0;
+
+            const pickSummaryFields = (s, pid) => ({
+              productId: pid,
+              title: s.title || s.productTitle || null,
+              releaseDate: s.releaseDate || s.originalReleaseDate || null,
+              isPreOrder: s.isPreOrder ?? null,
+              isBundle: s.isBundle ?? null,
+              includedInGamePass: s.includedInGamePass ?? null,
+              includedWithPassesProductIds: s.includedWithPassesProductIds ?? null,
+              availability: s.availability ?? null,
+              images: s.images ?? null,
+              specificPrices: s.specificPrices ?? null,
+              price: s.price ?? null,
+              prices: s.prices ?? null,
+              badges: s.badges ?? null,
+              passMetadata: s.passMetadata ?? null,
+            });
+
+            const ingest = (container) => {
+              if (!container || typeof container !== 'object') return 0;
+              let count = 0;
+              if (Array.isArray(container)) {
+                for (const rawItem of container) {
+                  const s =
+                    rawItem?.data && typeof rawItem.data === 'object'
+                      ? rawItem.data
+                      : rawItem;
+                  const pid = s?.productId || s?.id || s?.bigId;
+                  if (typeof pid === 'string' && /^[A-Z0-9]{12}$/i.test(pid)) {
+                    const up = pid.toUpperCase();
+                    hydrated[up] = pickSummaryFields(s, up);
+                    count++;
+                  }
+                }
+                return count;
+              }
+              for (const [k, rawItem] of Object.entries(container)) {
+                const s =
+                  rawItem?.data && typeof rawItem.data === 'object'
+                    ? rawItem.data
+                    : rawItem;
+                const pid = /^[A-Z0-9]{12}$/i.test(k)
+                  ? k
+                  : s?.productId || s?.id || s?.bigId;
+                if (
+                  typeof pid === 'string' &&
+                  /^[A-Z0-9]{12}$/i.test(pid) &&
+                  s &&
+                  typeof s === 'object'
+                ) {
+                  const up = pid.toUpperCase();
+                  hydrated[up] = pickSummaryFields(s, up);
+                  count++;
+                }
+              }
+              return count;
+            };
+
+            const baseUrl =
+              summariesReq?.url ||
+              `https://emerald.xboxservices.com/xboxcomfd/productSummaries?locale=${locale}`;
+            const method = summariesReq?.method || 'POST';
+            const headers = summariesReq?.headers || fallbackHeaders;
+            const templateBody = summariesReq?.body || { products: [] };
+
+            for (let i = 0; i < idsToHydrate.length; i += BATCH) {
+              const chunk = idsToHydrate.slice(i, i + BATCH);
+              let reqUrl = baseUrl;
+              let fetchOpts = {
+                method,
+                headers,
+                credentials: 'include',
+              };
+
+              if (method === 'GET') {
+                const u = new URL(baseUrl);
+                if (u.searchParams.has('ids')) {
+                  u.searchParams.set('ids', chunk.join(','));
+                } else {
+                  u.searchParams.set('productIds', chunk.join(','));
+                }
+                reqUrl = u.toString();
+              } else {
+                const bodyObj = { ...templateBody };
+                if (Array.isArray(bodyObj.productIds)) {
+                  bodyObj.productIds = chunk;
+                } else if (Array.isArray(bodyObj.Products)) {
+                  bodyObj.Products = chunk;
+                } else {
+                  bodyObj.products = chunk;
+                }
+                fetchOpts.body = JSON.stringify(bodyObj);
+              }
+
+              try {
+                const res = await fetch(reqUrl, fetchOpts);
+                if (!res.ok) {
+                  statusNote = `HTTP ${res.status}`;
+                  if (i === 0) break;
+                  continue;
+                }
+                const json = await res.json();
+                const found =
+                  ingest(json?.productSummaries) +
+                  ingest(json?.products) +
+                  (Array.isArray(json) ? ingest(json) : 0);
+                if (found > 0) batchesOk++;
+                if (i === 0 && found === 0) {
+                  statusNote = `sin_resumenes_keys=${Object.keys(json || {}).slice(0, 8).join(',')}`;
+                  break;
+                }
+              } catch (err) {
+                statusNote = String(err?.message || err);
+                if (i === 0) break;
+              }
+
+              await new Promise((r) => setTimeout(r, 60));
+            }
+
+            return { hydrated, batchesOk, statusNote };
+          },
+          {
+            idsToHydrate: missingSummaryIds,
+            summariesReq: capturedSummariesRequest,
+            fallbackHeaders: capturedRequest.headers,
+            locale: LANGUAGE,
+          }
+        );
+
+        let newlyHydrated = 0;
+        for (const [pid, rawSum] of Object.entries(hydrateResult.hydrated || {})) {
+          const parsed = summarizeBrowseProduct(rawSum, pid);
+          if (parsed) {
+            browseSummariesMap.set(pid, parsed);
+            newlyHydrated++;
+          }
+        }
+
+        console.log(
+          `  -> Hidratación productSummaries: +${newlyHydrated} resúmenes (lotes OK: ${hydrateResult.batchesOk}, estado: ${hydrateResult.statusNote}, endpoints: ${Array.from(observedXboxFdEndpoints).join(', ') || 'ninguno'})`
+        );
       }
 
       console.log(
@@ -1454,8 +1970,26 @@ async function upsertSingleProduct(
 
   // Diagnóstico puntual de 1 línea para verificar detección en Escape the Backrooms
   if (productId === '9MW15L8FRT9P') {
+    const dcDiag = [];
+    for (const entry of product?.DisplaySkuAvailabilities || []) {
+      for (const av of entry?.Availabilities || []) {
+        const pr = av?.OrderManagementData?.Price;
+        if (!pr) continue;
+        dcDiag.push({
+          act: av?.Actions,
+          lp: pr?.ListPrice,
+          msrp: pr?.MSRP,
+          remReq: Boolean(av?.RemediationRequired),
+          tags: av?.Properties?.MerchandisingTags || null,
+          rems: (av?.Properties?.Remediations || av?.Remediations || []).map(
+            (r) => r?.BigId || r?.Type
+          ),
+          aff: av?.AffirmationId || av?.Properties?.AffirmationId || null,
+        });
+      }
+    }
     console.log(
-      `  [DIAG 9MW15L8FRT9P] status=${pricing.availabilityStatus} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} browsePrices=${JSON.stringify(browseSummary?.purchaseables ?? [])}`
+      `  [DIAG 9MW15L8FRT9P] status=${pricing.availabilityStatus} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} browsePrices=${JSON.stringify(browseSummary?.purchaseables ?? [])} rawSP=${JSON.stringify(browseSummary?.rawSpecificPrices ?? null).slice(0, 320)} dc=${JSON.stringify(dcDiag).slice(0, 360)}`
     );
   }
 
