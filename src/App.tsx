@@ -18,6 +18,7 @@ const INITIAL_FILTERS: FilterState = {
   onlyHistoricalLow: false,
   onlyGamePass: false,
   onlyFree: false,
+  handheldFilter: 'all',
   sortBy: 'discount_desc',
 };
 
@@ -107,14 +108,38 @@ export default function App() {
     let historicalLow = 0;
     let gamePass = 0;
     let free = 0;
+    let verified = 0;
+    let playable = 0;
+    let unsupported = 0;
+    let unknown = 0;
+
     for (const deal of deals) {
       if (deal.bestDiscountPercent > 0) onSale++;
       if (deal.hasExclusiveGamePassDeal) gamePassDeals++;
       if (deal.isHistoricalLow || deal.isGamePassHistoricalLow) historicalLow++;
       if (deal.isGamePass) gamePass++;
       if (deal.availabilityStatus === 'free') free++;
+
+      if (deal.handheldCompatibility === 'verified') verified++;
+      else if (deal.handheldCompatibility === 'playable') playable++;
+      else if (deal.handheldCompatibility === 'unsupported') unsupported++;
+      else unknown++;
     }
-    return { onSale, gamePassDeals, historicalLow, gamePass, free };
+
+    return {
+      onSale,
+      gamePassDeals,
+      historicalLow,
+      gamePass,
+      free,
+      handheld: {
+        playableAny: verified + playable,
+        verified,
+        playable,
+        unsupported,
+        unknown,
+      },
+    };
   }, [deals]);
 
   const filteredDeals = useMemo(() => {
@@ -139,6 +164,20 @@ export default function App() {
       }
       if (filters.onlyGamePass && !deal.isGamePass) return false;
       if (filters.onlyFree && deal.availabilityStatus !== 'free') return false;
+
+      if (filters.handheldFilter !== 'all') {
+        if (filters.handheldFilter === 'playable_any') {
+          if (
+            deal.handheldCompatibility !== 'verified' &&
+            deal.handheldCompatibility !== 'playable'
+          ) {
+            return false;
+          }
+        } else if (deal.handheldCompatibility !== filters.handheldFilter) {
+          return false;
+        }
+      }
+
       return true;
     });
 
@@ -198,6 +237,7 @@ export default function App() {
         historicalLowCount={counts.historicalLow}
         gamePassCount={counts.gamePass}
         freeCount={counts.free}
+        handheldCounts={counts.handheld}
       />
 
       <main

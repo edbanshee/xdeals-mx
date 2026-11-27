@@ -35,6 +35,8 @@ create table if not exists public.store_listings (
   requires_game_pass_for_deal boolean not null default false,
   availability_status text not null default 'available'
     check (availability_status in ('available', 'free', 'coming_soon', 'bundle_only')),
+  handheld_compatibility text not null default 'unknown'
+    check (handheld_compatibility in ('verified', 'playable', 'unsupported', 'unknown')),
   base_price numeric(10, 2) not null check (base_price >= 0),
   current_price numeric(10, 2) not null check (current_price >= 0),
   lowest_price numeric(10, 2) not null check (lowest_price >= 0),
@@ -59,6 +61,7 @@ create table if not exists public.store_listings (
 alter table public.store_listings
   add column if not exists requires_game_pass_for_deal boolean not null default false,
   add column if not exists availability_status text not null default 'available',
+  add column if not exists handheld_compatibility text not null default 'unknown',
   add column if not exists game_pass_price numeric(10, 2),
   add column if not exists lowest_game_pass_price numeric(10, 2),
   add column if not exists game_pass_deal_ends_at timestamptz;
@@ -109,6 +112,9 @@ create index if not exists idx_store_listings_platform_market
 create index if not exists idx_store_listings_play_anywhere
   on public.store_listings (is_play_anywhere)
   where is_play_anywhere = true;
+
+create index if not exists idx_store_listings_handheld_compatibility
+  on public.store_listings (handheld_compatibility);
 
 create index if not exists idx_store_listings_discount_percent
   on public.store_listings (discount_percent desc, current_price asc);

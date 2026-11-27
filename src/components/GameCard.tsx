@@ -6,6 +6,7 @@ import {
   formatSpanishDate,
 } from '../services/dataService';
 import { GameCover } from './GameCover';
+import { HandheldBadge } from './HandheldBadge';
 
 interface GameCardProps {
   deal: GameDeal;
@@ -89,6 +90,8 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
                 <span>Play Anywhere</span>
               </span>
             )}
+
+            <HandheldBadge status={deal.handheldCompatibility} size="sm" />
 
             {deal.isGamePass && (
               <span className="inline-flex items-center rounded border border-[#22C55E]/35 bg-[#107C10]/20 px-2 py-0.5 text-[11px] font-semibold text-[#86EFAC] whitespace-nowrap">

@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  Gamepad2,
   Gift,
   Layers,
   Percent,
@@ -7,7 +8,19 @@ import {
   Tag,
   TrendingDown,
 } from 'lucide-react';
-import type { FilterState, SortOption } from '../types/deals';
+import type {
+  FilterState,
+  HandheldFilter,
+  SortOption,
+} from '../types/deals';
+
+export interface HandheldCounts {
+  playableAny: number;
+  verified: number;
+  playable: number;
+  unsupported: number;
+  unknown: number;
+}
 
 interface FilterBarProps {
   filters: FilterState;
@@ -23,6 +36,7 @@ interface FilterBarProps {
   historicalLowCount: number;
   gamePassCount: number;
   freeCount: number;
+  handheldCounts: HandheldCounts;
 }
 
 export function FilterBar({
@@ -36,6 +50,7 @@ export function FilterBar({
   historicalLowCount,
   gamePassCount,
   freeCount,
+  handheldCounts,
 }: FilterBarProps) {
   const hasActiveFilters =
     filters.onlyOnSale ||
@@ -43,14 +58,17 @@ export function FilterBar({
     filters.onlyHistoricalLow ||
     filters.onlyGamePass ||
     filters.onlyFree ||
+    filters.handheldFilter !== 'all' ||
     filters.searchQuery.trim().length > 0;
+
+  const isHandheldActive = filters.handheldFilter !== 'all';
 
   return (
     <section
       aria-label="Filtros rápidos y ordenamiento"
       className="border-b border-[#262B36] bg-[#0F1115]/95 backdrop-blur-md md:sticky md:top-[65px] md:z-20"
     >
-      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between lg:px-8">
         {/* Controles de filtro */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Toggle: En oferta */}
@@ -161,8 +179,8 @@ export function FilterBar({
           )}
         </div>
 
-        {/* Ordenamiento y conteo */}
-        <div className="flex items-center justify-between gap-4 lg:justify-end">
+        {/* Selector portátil, ordenamiento y conteo */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 xl:justify-end">
           <p className="whitespace-nowrap text-xs text-[#9CA3AF] tabular-nums">
             <span className="font-semibold text-[#F3F4F6]">
               {filteredCount.toLocaleString('es-MX')}
@@ -170,26 +188,92 @@ export function FilterBar({
             de {totalCount.toLocaleString('es-MX')} juegos
           </p>
 
-          <div className="flex items-center gap-2">
-            <ArrowUpDown
-              className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]"
-              aria-hidden="true"
-            />
-            <label htmlFor="sort-select" className="sr-only">
-              Ordenar catálogo
-            </label>
-            <select
-              id="sort-select"
-              value={filters.sortBy}
-              onChange={(e) =>
-                onUpdateFilter('sortBy', e.target.value as SortOption)
-              }
-              className="h-9 rounded-lg border border-[#262B36] bg-[#181B22] px-3 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#374151] focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E]"
-            >
-              <option value="discount_desc">Mayor descuento</option>
-              <option value="price_asc">Menor precio</option>
-              <option value="title_asc">A–Z</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Selector: Compatibilidad portátil (PC Handheld / ROG Xbox Ally) */}
+            <div className="flex items-center gap-1.5">
+              <Gamepad2
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  isHandheldActive ? 'text-[#86EFAC]' : 'text-[#9CA3AF]'
+                }`}
+                aria-hidden="true"
+              />
+              <label htmlFor="handheld-select" className="sr-only">
+                Compatibilidad con dispositivos portátiles
+              </label>
+              <select
+                id="handheld-select"
+                value={filters.handheldFilter}
+                onChange={(e) =>
+                  onUpdateFilter(
+                    'handheldFilter',
+                    e.target.value as HandheldFilter
+                  )
+                }
+                className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E] ${
+                  isHandheldActive
+                    ? 'border-[#22C55E] bg-[#107C10]/25 text-[#86EFAC]'
+                    : 'border-[#262B36] bg-[#181B22] text-[#F3F4F6] hover:border-[#374151]'
+                }`}
+              >
+                <option value="all" className="bg-[#181B22] text-[#F3F4F6]">
+                  Portátil: Todos
+                </option>
+                <option
+                  value="playable_any"
+                  className="bg-[#181B22] text-[#F3F4F6]"
+                >
+                  Jugables en portátil (
+                  {handheldCounts.playableAny.toLocaleString('es-MX')})
+                </option>
+                <option
+                  value="verified"
+                  className="bg-[#181B22] text-[#F3F4F6]"
+                >
+                  Optimizado portátil (
+                  {handheldCounts.verified.toLocaleString('es-MX')})
+                </option>
+                <option
+                  value="playable"
+                  className="bg-[#181B22] text-[#F3F4F6]"
+                >
+                  Mayormente compatible (
+                  {handheldCounts.playable.toLocaleString('es-MX')})
+                </option>
+                <option
+                  value="unsupported"
+                  className="bg-[#181B22] text-[#F3F4F6]"
+                >
+                  No compatible (
+                  {handheldCounts.unsupported.toLocaleString('es-MX')})
+                </option>
+                <option value="unknown" className="bg-[#181B22] text-[#F3F4F6]">
+                  No probado ({handheldCounts.unknown.toLocaleString('es-MX')})
+                </option>
+              </select>
+            </div>
+
+            {/* Selector: Ordenamiento */}
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown
+                className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]"
+                aria-hidden="true"
+              />
+              <label htmlFor="sort-select" className="sr-only">
+                Ordenar catálogo
+              </label>
+              <select
+                id="sort-select"
+                value={filters.sortBy}
+                onChange={(e) =>
+                  onUpdateFilter('sortBy', e.target.value as SortOption)
+                }
+                className="h-9 rounded-lg border border-[#262B36] bg-[#181B22] px-2.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#374151] focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E]"
+              >
+                <option value="discount_desc">Mayor descuento</option>
+                <option value="price_asc">Menor precio</option>
+                <option value="title_asc">A–Z</option>
+              </select>
+            </div>
           </div>
         </div>
       </div>

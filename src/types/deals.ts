@@ -6,6 +6,14 @@ export type AvailabilityStatus =
   | 'coming_soon'
   | 'bundle_only';
 
+export type HandheldCompatibility =
+  | 'verified'
+  | 'playable'
+  | 'unsupported'
+  | 'unknown';
+
+export type HandheldFilter = 'all' | 'playable_any' | HandheldCompatibility;
+
 export interface PricePoint {
   id: string;
   basePrice: number;
@@ -28,6 +36,7 @@ export interface GameDeal {
   isPlayAnywhere: true;
   isGamePass: boolean;
   availabilityStatus: AvailabilityStatus;
+  handheldCompatibility: HandheldCompatibility;
   isFree: boolean;
   requiresGamePassForDeal: boolean;
   hasExclusiveGamePassDeal: boolean;
@@ -64,5 +73,6 @@ export interface FilterState {
   onlyHistoricalLow: boolean;
   onlyGamePass: boolean;
   onlyFree: boolean;
+  handheldFilter: HandheldFilter;
   sortBy: SortOption;
 }

@@ -15,7 +15,9 @@ import {
   formatSpanishDate,
 } from '../services/dataService';
 import { GameCover } from './GameCover';
+import { HandheldBadge, HandheldStatusIcon } from './HandheldBadge';
 import { PriceHistoryChart } from './PriceHistoryChart';
+import { getHandheldMeta } from '../utils/handheld';
 
 interface GameDetailDrawerProps {
   deal: GameDeal | null;
@@ -97,6 +99,8 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
     ? deal.gamePassDealEndsAt || deal.dealEndsAt
     : deal.dealEndsAt;
 
+  const handheldMeta = getHandheldMeta(deal.handheldCompatibility);
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
@@ -170,6 +174,11 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
                   <span>Xbox Play Anywhere</span>
                 </span>
               )}
+              <HandheldBadge
+                status={deal.handheldCompatibility}
+                size="md"
+                showOfficialLabel
+              />
               {deal.isGamePass && (
                 <span className="inline-flex items-center rounded-md border border-[#22C55E]/40 bg-[#107C10]/20 px-2.5 py-1 text-xs font-semibold text-[#86EFAC]">
                   Incluido en Game Pass
@@ -224,6 +233,29 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
                 {isFree
                   ? 'Este título gratuito es compatible con Xbox Play Anywhere: puedes jugarlo en consolas Xbox y PC con Windows manteniendo sincronizados tus avances y logros.'
                   : 'Al comprar este título digital una sola vez en Xbox Store México, podrás jugarlo tanto en consolas Xbox como en PC con Windows, manteniendo sincronizados tus avances, complementos y logros sin costo adicional.'}
+              </p>
+            </div>
+
+            {/* Bloque dedicado de compatibilidad portátil (PC Handheld / ROG Xbox Ally) */}
+            <div
+              className={`rounded-xl border p-4 ${handheldMeta.drawerContainerClasses}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold ${handheldMeta.drawerTitleClasses}`}
+                >
+                  <HandheldStatusIcon
+                    status={deal.handheldCompatibility}
+                    className="h-4 w-4 shrink-0"
+                  />
+                  <span>{handheldMeta.drawerTitle}</span>
+                </div>
+                <span className="text-[11px] font-medium text-[#9CA3AF]">
+                  PC Handheld · ROG Xbox Ally
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#D1D5DB]">
+                {handheldMeta.drawerDescription}
               </p>
             </div>
 

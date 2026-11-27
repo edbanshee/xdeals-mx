@@ -4,6 +4,7 @@ import type {
   AvailabilityStatus,
   DealsResponse,
   GameDeal,
+  HandheldCompatibility,
   PricePoint,
 } from '../types/deals';
 
@@ -34,6 +35,7 @@ interface RawListingRow {
   is_game_pass: boolean;
   requires_game_pass_for_deal?: boolean | null;
   availability_status?: string | null;
+  handheld_compatibility?: string | null;
   base_price: number | string;
   current_price: number | string;
   lowest_price: number | string;
@@ -95,21 +97,29 @@ function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
-type SchemaSelectLevel = 'full' | 'flag_only' | 'legacy';
+type SchemaSelectLevel = 'full_handheld' | 'full' | 'flag_only' | 'legacy';
 
 function buildSelectClause(level: SchemaSelectLevel): string {
   const extraCols =
-    level === 'full'
+    level === 'full_handheld'
       ? `
+    requires_game_pass_for_deal,
+    availability_status,
+    handheld_compatibility,
+    game_pass_price,
+    lowest_game_pass_price,
+    game_pass_deal_ends_at,`
+      : level === 'full'
+        ? `
     requires_game_pass_for_deal,
     availability_status,
     game_pass_price,
     lowest_game_pass_price,
     game_pass_deal_ends_at,`
-      : level === 'flag_only'
-        ? `
+        : level === 'flag_only'
+          ? `
     requires_game_pass_for_deal,`
-        : '';
+          : '';
 
   return `
     id,
@@ -160,6 +170,20 @@ function normalizeAvailabilityStatus(
   return basePrice === 0 && currentPrice === 0 ? 'free' : 'available';
 }
 
+function normalizeHandheldCompatibility(
+  rawValue: string | null | undefined
+): HandheldCompatibility {
+  if (
+    rawValue === 'verified' ||
+    rawValue === 'playable' ||
+    rawValue === 'unsupported' ||
+    rawValue === 'unknown'
+  ) {
+    return rawValue;
+  }
+  return 'unknown';
+}
+
 function parseNullableNumber(val: number | string | null | undefined): number | null {
   if (val === null || val === undefined || val === '') return null;
   const n = Number(val);
@@ -177,6 +201,9 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     row.availability_status,
     basePrice,
     currentPrice
+  );
+  const handheldCompatibility = normalizeHandheldCompatibility(
+    row.handheld_compatibility
   );
   const isFree = availabilityStatus === 'free';
   const isAvailable = availabilityStatus === 'available';
@@ -244,6 +271,7 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     isPlayAnywhere: true,
     isGamePass: Boolean(row.is_game_pass),
     availabilityStatus,
+    handheldCompatibility,
     isFree,
     requiresGamePassForDeal: Boolean(
       hasExclusiveGamePassDeal ||
@@ -281,7 +309,7 @@ export async function fetchDeals(): Promise<DealsResponse> {
 
   try {
     const allRows: RawListingRow[] = [];
-    let schemaLevel: SchemaSelectLevel = 'full';
+    let schemaLevel: SchemaSelectLevel = 'full_handheld';
     let from = 0;
 
     while (true) {
@@ -298,6 +326,10 @@ export async function fetchDeals(): Promise<DealsResponse> {
 
       if (error) {
         if (from === 0 && isMissingColumnError(error)) {
+          if (schemaLevel === 'full_handheld') {
+            schemaLevel = 'full';
+            continue;
+          }
           if (schemaLevel === 'full') {
             schemaLevel = 'flag_only';
             continue;

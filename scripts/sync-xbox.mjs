@@ -375,9 +375,26 @@ function detectGamePassIncluded(product, knownGamePassIds, browseSummary) {
 }
 
 /**
+ * Mapea el campo oficial `hhVerified.deviceEvaluation` de Xbox Store MX
+ * a nuestro enum normalizado de compatibilidad con PC Handheld (ROG Xbox Ally):
+ *   1 -> 'verified'    (Optimizado para dispositivos portátiles)
+ *   3 -> 'playable'    (Mayormente compatible)
+ *   2 -> 'unsupported' (No compatible)
+ *   ∅ -> 'unknown'     (No probado)
+ */
+function parseHandheldCompatibility(hhVerified) {
+  const code = Number(hhVerified?.deviceEvaluation);
+  if (code === 1) return 'verified';
+  if (code === 3) return 'playable';
+  if (code === 2) return 'unsupported';
+  return 'unknown';
+}
+
+/**
  * Extrae un resumen compacto del objeto de resumen devuelto por
  * `emerald.xboxservices.com/xboxcomfd/browse` o `productSummaries` para conocer
- * la clasificación oficial de precios públicos vs descuentos exclusivos `con GAME PASS`.
+ * la clasificación oficial de precios públicos vs descuentos exclusivos `con GAME PASS`,
+ * así como la compatibilidad oficial con dispositivos portátiles (`hhVerified`).
  */
 function summarizeBrowseProduct(rawInput, productIdHint = null) {
   const raw = rawInput?.data && typeof rawInput.data === 'object' ? rawInput.data : rawInput;
@@ -508,6 +525,7 @@ function summarizeBrowseProduct(rawInput, productIdHint = null) {
     isPreOrder: Boolean(raw?.isPreOrder || raw?.availability === 'PreOrder'),
     isBundle: Boolean(raw?.isBundle),
     includedInGamePass,
+    handheldCompatibility: parseHandheldCompatibility(raw?.hhVerified),
     coverUrl,
     purchaseables: parsedPrices,
     rawSpecificPrices:
@@ -1122,6 +1140,7 @@ async function collectPlayAnywhereWithPlaywright() {
         prices: s.prices ?? null,
         badges: s.badges ?? null,
         passMetadata: s.passMetadata ?? null,
+        hhVerified: s.hhVerified ?? null,
       });
 
       const tryRecordSummary = (rawItem, keyHint = null) => {
@@ -1334,6 +1353,7 @@ async function collectPlayAnywhereWithPlaywright() {
             prices: s.prices ?? null,
             badges: s.badges ?? null,
             passMetadata: s.passMetadata ?? null,
+            hhVerified: s.hhVerified ?? null,
           });
 
           const ingestContainer = (container) => {
@@ -1564,6 +1584,7 @@ async function collectPlayAnywhereWithPlaywright() {
               prices: s.prices ?? null,
               badges: s.badges ?? null,
               passMetadata: s.passMetadata ?? null,
+              hhVerified: s.hhVerified ?? null,
             });
 
             const ingest = (container) => {
@@ -1868,7 +1889,9 @@ async function enrichBatchWithXboxProductDetails(
       verifiedXpaFromXboxBrowse.has(productId) || detectPlayAnywhere(product);
     if (!isPlayAnywhere) continue;
     const existingSummary = browseSummariesMap.get(productId) || null;
-    if (!hasAnyPaidAvailability(product, existingSummary)) continue;
+    if (!hasAnyPaidAvailability(product, existingSummary) && existingSummary) {
+      continue;
+    }
     candidates.push(productId);
   }
 
@@ -1884,6 +1907,14 @@ async function enrichBatchWithXboxProductDetails(
 
     for (const { pid, summary } of enrichedList) {
       if (summary) {
+        const prev = browseSummariesMap.get(pid);
+        if (
+          summary.handheldCompatibility === 'unknown' &&
+          prev?.handheldCompatibility &&
+          prev.handheldCompatibility !== 'unknown'
+        ) {
+          summary.handheldCompatibility = prev.handheldCompatibility;
+        }
         browseSummariesMap.set(pid, summary);
         stats.detailEnrichedCount++;
       }
@@ -1895,6 +1926,7 @@ async function detectSchemaCapabilities(supabase) {
   const capabilities = {
     hasGamePassDealFlag: true,
     hasDualPricingColumns: true,
+    hasHandheldColumn: true,
     hasHistoryGamePassColumn: true,
   };
 
@@ -1920,6 +1952,17 @@ async function detectSchemaCapabilities(supabase) {
     if (flagErr) {
       capabilities.hasGamePassDealFlag = false;
     }
+  }
+
+  const { error: handheldErr } = await supabase
+    .from('store_listings')
+    .select('id, handheld_compatibility')
+    .limit(1);
+  if (handheldErr) {
+    capabilities.hasHandheldColumn = false;
+    console.warn(
+      '[AVISO] La columna handheld_compatibility aún no existe en Supabase. Ejecuta la migración SQL para guardar compatibilidad con dispositivos portátiles.'
+    );
   }
 
   const { error: historyErr } = await supabase
@@ -2111,10 +2154,13 @@ async function upsertSingleProduct(
     releaseDate
   );
 
+  const handheldCompatibility =
+    browseSummary?.handheldCompatibility || 'unknown';
+
   // Diagnóstico puntual de 1 línea para verificar detección en Escape the Backrooms y Black Ops 7
   if (productId === '9MW15L8FRT9P' || productId === '9N8KMNW6942X') {
     console.log(
-      `  [DIAG ${productId}] "${title}" status=${pricing.availabilityStatus} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} reqGP=${pricing.requiresGamePassForDeal} prices=${JSON.stringify(
+      `  [DIAG ${productId}] "${title}" status=${pricing.availabilityStatus} hh=${handheldCompatibility} base=${pricing.basePrice} public=${pricing.publicCurrentPrice} gp=${pricing.gamePassPrice} reqGP=${pricing.requiresGamePassForDeal} prices=${JSON.stringify(
         (browseSummary?.purchaseables ?? []).map((p) => ({
           lp: p.listPrice,
           msrp: p.msrp,
@@ -2221,6 +2267,9 @@ async function upsertSingleProduct(
           game_pass_deal_ends_at: pricing.gamePassDealEndsAt,
         }
       : {}),
+    ...(capabilities.hasHandheldColumn
+      ? { handheld_compatibility: handheldCompatibility }
+      : {}),
   };
 
   const { data: savedListing, error: listingError } = await supabase
@@ -2255,6 +2304,10 @@ async function upsertSingleProduct(
     stats.gamePassDealsCount++;
   }
   if (isGamePass) stats.gamePassCount++;
+  if (handheldCompatibility === 'verified') stats.handheldVerified++;
+  else if (handheldCompatibility === 'playable') stats.handheldPlayable++;
+  else if (handheldCompatibility === 'unsupported') stats.handheldUnsupported++;
+  else stats.handheldUnknown++;
 
   return {
     listingId: savedListing.id,
@@ -2368,6 +2421,10 @@ async function main() {
     publicDealsCount: 0,
     gamePassDealsCount: 0,
     gamePassCount: 0,
+    handheldVerified: 0,
+    handheldPlayable: 0,
+    handheldUnsupported: 0,
+    handheldUnknown: 0,
     historyInserted: 0,
     skippedNotPlayAnywhere: 0,
     skippedNoMeta: 0,
@@ -2477,6 +2534,10 @@ async function main() {
   console.log(`  Ofertas públicas activas:       ${stats.publicDealsCount}`);
   console.log(`  Ofertas exclusivas Game Pass:   ${stats.gamePassDealsCount}`);
   console.log(`  Incluidos en Game Pass:         ${stats.gamePassCount}`);
+  console.log(`  Portátil - Optimizados:         ${stats.handheldVerified}`);
+  console.log(`  Portátil - Mayormente comp.:    ${stats.handheldPlayable}`);
+  console.log(`  Portátil - No compatibles:      ${stats.handheldUnsupported}`);
+  console.log(`  Portátil - No probados:         ${stats.handheldUnknown}`);
   console.log(`  Cambios de precio nuevos:       ${stats.historyInserted}`);
   console.log(`  Descartados (no Play Anywhere): ${stats.skippedNotPlayAnywhere}`);
   console.log(`  Omitidos (sin metadatos):       ${stats.skippedNoMeta}`);
