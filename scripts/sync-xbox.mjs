@@ -373,36 +373,70 @@ function extractContinuationToken(payload) {
   return null;
 }
 
-function findPlayAnywhereFilterValue(node) {
+function findPlayAnywhereFilterValue(node, parentGroup = null, pathKeys = []) {
   if (!node || typeof node !== 'object') return null;
 
   if (Array.isArray(node)) {
     for (const item of node) {
-      const found = findPlayAnywhereFilterValue(item);
+      const found = findPlayAnywhereFilterValue(item, parentGroup, pathKeys);
       if (found) return found;
     }
     return null;
   }
 
+  // Detectar si este objeto representa un grupo de filtros padre
+  const looksLikeGroup =
+    Array.isArray(node.filters) ||
+    Array.isArray(node.values) ||
+    Array.isArray(node.options) ||
+    Array.isArray(node.items);
+  const currentGroup = looksLikeGroup ? node : parentGroup;
+
   const label = String(
     node.title || node.label || node.name || node.displayName || node.id || ''
   );
-  const value = String(node.value || node.filter || node.filterValue || node.id || '');
+  const value = String(
+    node.value || node.filter || node.filterValue || node.id || ''
+  );
+
   if (
-    (/play\s*anywhere/i.test(label) || /^xpa$/i.test(value) || /playanywhere/i.test(value)) &&
-    (node.encodedFilter || node.filterString || node.value || node.id)
+    (/play\s*anywhere/i.test(label) ||
+      /^xpa$/i.test(value) ||
+      /playanywhere/i.test(value)) &&
+    !looksLikeGroup
   ) {
     return {
       encodedFilter: node.encodedFilter || node.filterString || null,
-      key: node.groupKey || node.category || node.filterType || null,
-      value: node.value || node.id || 'XPA',
-      raw: node,
+      parentKey:
+        currentGroup?.id ||
+        currentGroup?.key ||
+        currentGroup?.name ||
+        currentGroup?.filterKey ||
+        currentGroup?.type ||
+        pathKeys[pathKeys.length - 1] ||
+        null,
+      value: node.value || node.id || 'XboxPlayAnywhere',
+      path: pathKeys.join('.'),
+      optionSample: node,
+      groupMeta: currentGroup
+        ? {
+            id: currentGroup.id,
+            key: currentGroup.key,
+            name: currentGroup.name,
+            title: currentGroup.title,
+            filterKey: currentGroup.filterKey,
+            type: currentGroup.type,
+          }
+        : null,
     };
   }
 
-  for (const child of Object.values(node)) {
+  for (const [k, child] of Object.entries(node)) {
     if (child && typeof child === 'object') {
-      const found = findPlayAnywhereFilterValue(child);
+      const found = findPlayAnywhereFilterValue(child, currentGroup, [
+        ...pathKeys,
+        k,
+      ]);
       if (found) return found;
     }
   }
@@ -452,36 +486,52 @@ async function collectPlayAnywhereFromXboxBrowse() {
       initPayload;
     const xpaMatch = findPlayAnywhereFilterValue(filterRoot);
 
+    const xpaVal = xpaMatch?.value || 'XboxPlayAnywhere';
+    const parentKey = xpaMatch?.parentKey || 'Capabilities';
+
+    console.log(
+      `  -> Filtro Play Anywhere en Xbox.com: ${JSON.stringify({
+        parentKey,
+        value: xpaVal,
+        path: xpaMatch?.path,
+        groupMeta: xpaMatch?.groupMeta,
+        optionSample: xpaMatch?.optionSample,
+      })}`
+    );
+
     const candidateFilterStrings = [];
+    const pushBase64Json = (obj) => {
+      const encoded = Buffer.from(JSON.stringify(obj)).toString('base64');
+      if (!candidateFilterStrings.includes(encoded)) {
+        candidateFilterStrings.push(encoded);
+      }
+    };
+
     if (xpaMatch?.encodedFilter && typeof xpaMatch.encodedFilter === 'string') {
       candidateFilterStrings.push(xpaMatch.encodedFilter);
     }
 
-    // Formatos documentados en Xbox.com Browse para Capabilities=XPA
-    const xpaFilterCode = xpaMatch?.value || 'XPA';
-    const rawFilterVariants = [
-      `Capabilities=${xpaFilterCode}`,
-      `capabilities=${xpaFilterCode}`,
-      JSON.stringify({ Capabilities: [xpaFilterCode] }),
-    ];
-    for (const raw of rawFilterVariants) {
-      candidateFilterStrings.push(Buffer.from(raw).toString('base64'));
-    }
+    // Variantes JSON Base64 usando la clave padre exacta + variantes Xbox Browse conocidas
+    const keysToTry = Array.from(
+      new Set([
+        parentKey,
+        String(parentKey).toLowerCase(),
+        'capabilities',
+        'Capabilities',
+        'playWith',
+        'PlayWith',
+        'features',
+        'Features',
+      ])
+    ).filter(Boolean);
 
-    if (xpaMatch) {
-      console.log(
-        `  -> Filtro Play Anywhere detectado en Xbox.com: ${JSON.stringify({
-          key: xpaMatch.key,
-          value: xpaMatch.value,
-          hasEncoded: Boolean(xpaMatch.encodedFilter),
-        })}`
-      );
-    } else {
-      const topKeys = Object.keys(initPayload || {}).slice(0, 12);
-      console.log(
-        `  -> Respuesta inicial recibida (claves: ${topKeys.join(', ')}). Probando filtro XPA...`
-      );
+    for (const key of keysToTry) {
+      pushBase64Json({ [key]: [xpaVal] });
+      pushBase64Json({ [key]: xpaVal });
     }
+    pushBase64Json({ filters: { [parentKey]: [xpaVal] } });
+    pushBase64Json({ [parentKey]: { [xpaVal]: true } });
+    pushBase64Json({ capabilities: ['XPA'] });
 
     for (const encodedFilters of candidateFilterStrings) {
       let encodedCT = null;
@@ -515,23 +565,24 @@ async function collectPlayAnywhereFromXboxBrowse() {
             break;
           }
           encodedCT = nextCT;
-          await sleep(150);
+          await sleep(140);
         }
 
         if (discovered.size > 0) {
+          const decodedUsed = Buffer.from(encodedFilters, 'base64').toString('utf8');
           console.log(
-            `  -> Xbox Browse API devolvió ${discovered.size} juegos Play Anywhere en ${pagesFetched} página(s).`
+            `  -> ¡Xbox Browse API conectado! Filtro=${decodedUsed} | ${discovered.size} juegos Play Anywhere en ${pagesFetched} página(s).`
           );
           return discovered;
         }
-      } catch (variantError) {
-        console.warn(
-          `  [AVISO] Variante de filtro XPA rechazada: ${formatErrorDetail(
-            variantError
-          )}`
-        );
+      } catch {
+        // Probar siguiente variante silenciosamente
       }
     }
+
+    console.warn(
+      '  [AVISO] Ninguna variante de filtro fue aceptada por Xbox Browse API (usando catálogos SIGL + semilla).'
+    );
   } catch (error) {
     console.warn(
       `  [AVISO] Xbox Browse API no disponible (${formatErrorDetail(error)}).`
