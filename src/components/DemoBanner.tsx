@@ -19,7 +19,7 @@ export function DemoBanner({ mode, errorMessage, onDismiss }: DemoBannerProps) {
       role="status"
       className="border-b border-[#262B36] bg-[#141821] text-[#D1D5DB]"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2 text-xs sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1920px] items-center justify-between gap-4 px-4 py-2 text-xs sm:px-6 lg:px-8">
         <div className="flex items-center gap-2.5 min-w-0">
           <Info className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" aria-hidden="true" />
           <p className="truncate">{message}</p>

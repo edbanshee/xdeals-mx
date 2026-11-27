@@ -23,6 +23,7 @@ interface PriceHistoryChartProps {
   lowestPrice: number;
   gamePassPrice?: number | null;
   lowestGamePassPrice?: number | null;
+  heightClass?: string;
 }
 
 interface ChartDatum {
@@ -97,6 +98,7 @@ export function PriceHistoryChart({
   lowestPrice,
   gamePassPrice = null,
   lowestGamePassPrice = null,
+  heightClass = 'h-64',
 }: PriceHistoryChartProps) {
   const sorted = [...history].sort(
     (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
@@ -168,7 +170,7 @@ export function PriceHistoryChart({
 
   return (
     <div className="w-full">
-      <div className="h-64 w-full">
+      <div className={`${heightClass} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={chartData}

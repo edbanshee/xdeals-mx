@@ -6,6 +6,8 @@ export type AvailabilityStatus =
   | 'coming_soon'
   | 'bundle_only';
 
+export type AvailabilityFilter = 'all' | AvailabilityStatus;
+
 export type HandheldCompatibility =
   | 'verified'
   | 'playable'
@@ -72,7 +74,8 @@ export interface FilterState {
   onlyGamePassDeals: boolean;
   onlyHistoricalLow: boolean;
   onlyGamePass: boolean;
-  onlyFree: boolean;
+  availabilityFilter: AvailabilityFilter;
+  maxPriceMxn: number | null;
   handheldFilter: HandheldFilter;
   sortBy: SortOption;
 }

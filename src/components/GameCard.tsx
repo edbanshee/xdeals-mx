@@ -63,8 +63,8 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
         </div>
 
         {/* Contenido */}
-        <div className="flex flex-1 flex-col p-4">
-          <h3 className="line-clamp-2 font-display text-base font-bold leading-snug text-[#F3F4F6] transition-colors group-hover:text-white">
+        <div className="flex flex-1 flex-col p-3.5">
+          <h3 className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-[#F3F4F6] transition-colors group-hover:text-white">
             {deal.title}
           </h3>
 

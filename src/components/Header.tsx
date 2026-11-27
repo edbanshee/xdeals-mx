@@ -8,7 +8,7 @@ interface HeaderProps {
 export function Header({ searchQuery, onSearchChange }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-[#262B36] bg-[#0F1115]/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
         {/* Marca */}
         <a
           href="#catalogo"
@@ -23,7 +23,7 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
         </a>
 
         {/* Buscador instantáneo */}
-        <div className="order-3 w-full lg:order-2 lg:max-w-lg lg:flex-1">
+        <div className="order-3 w-full lg:order-2 lg:max-w-2xl lg:flex-1">
           <label htmlFor="game-search-input" className="sr-only">
             Buscar juego Xbox Play Anywhere por título o publisher
           </label>

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, SearchX } from 'lucide-react';
+import { CatalogToolbar } from './components/CatalogToolbar';
 import { DemoBanner } from './components/DemoBanner';
-import { FilterBar } from './components/FilterBar';
+import { FilterSidebar, type CatalogCounts } from './components/FilterSidebar';
 import { GameCard } from './components/GameCard';
-import { GameDetailDrawer } from './components/GameDetailDrawer';
+import { GameDetailModal } from './components/GameDetailModal';
 import { Header } from './components/Header';
 import { PaginationBar } from './components/PaginationBar';
 import { fetchDeals } from './services/dataService';
 import type { DataSourceMode, FilterState, GameDeal } from './types/deals';
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 60;
+const SIDEBAR_STORAGE_KEY = 'xdeals_mx_sidebar_open';
 
 const INITIAL_FILTERS: FilterState = {
   searchQuery: '',
@@ -17,10 +19,22 @@ const INITIAL_FILTERS: FilterState = {
   onlyGamePassDeals: false,
   onlyHistoricalLow: false,
   onlyGamePass: false,
-  onlyFree: false,
+  availabilityFilter: 'all',
+  maxPriceMxn: null,
   handheldFilter: 'all',
   sortBy: 'discount_desc',
 };
+
+function getInitialSidebarState(): boolean {
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === 'false') return false;
+    if (saved === 'true') return true;
+  } catch {
+    // ignorar en entornos sin localStorage
+  }
+  return true;
+}
 
 function getEffectiveSortPrice(deal: GameDeal): number {
   if (
@@ -36,19 +50,23 @@ function getEffectiveSortPrice(deal: GameDeal): number {
   return deal.currentPrice;
 }
 
-function CatalogSkeleton() {
+function CatalogSkeleton({ isSidebarOpen }: { isSidebarOpen: boolean }) {
+  const gridClasses = isSidebarOpen
+    ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+    : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+
   return (
     <div
-      className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      className={gridClasses}
       aria-label="Cargando catálogo Xbox Play Anywhere"
     >
-      {Array.from({ length: 8 }).map((_, idx) => (
+      {Array.from({ length: 10 }).map((_, idx) => (
         <div
           key={idx}
           className="overflow-hidden rounded-xl border border-[#262B36] bg-[#181B22]"
         >
           <div className="aspect-[4/3] w-full animate-pulse bg-[#262B36]/60" />
-          <div className="space-y-3 p-4">
+          <div className="space-y-3 p-3.5">
             <div className="h-4 w-3/4 animate-pulse rounded bg-[#262B36]" />
             <div className="h-3 w-1/2 animate-pulse rounded bg-[#262B36]/70" />
             <div className="flex items-center justify-between border-t border-[#262B36] pt-4">
@@ -71,6 +89,10 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedDeal, setSelectedDeal] = useState<GameDeal | null>(null);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(
+    getInitialSidebarState
+  );
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -89,6 +111,18 @@ export default function App() {
     };
   }, []);
 
+  const toggleDesktopSidebar = () => {
+    setIsDesktopSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // ignorar
+      }
+      return next;
+    });
+  };
+
   const updateFilter = <K extends keyof FilterState>(
     key: K,
     value: FilterState[K]
@@ -102,12 +136,32 @@ export default function App() {
     setCurrentPage(1);
   };
 
-  const counts = useMemo(() => {
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filters.onlyOnSale) count++;
+    if (filters.onlyGamePassDeals) count++;
+    if (filters.onlyHistoricalLow) count++;
+    if (filters.onlyGamePass) count++;
+    if (filters.handheldFilter !== 'all') count++;
+    if (filters.maxPriceMxn !== null) count++;
+    if (filters.availabilityFilter !== 'all') count++;
+    return count;
+  }, [filters]);
+
+  const hasActiveFilters =
+    activeFilterCount > 0 || filters.searchQuery.trim().length > 0;
+
+  const counts = useMemo<CatalogCounts>(() => {
     let onSale = 0;
     let gamePassDeals = 0;
     let historicalLow = 0;
     let gamePass = 0;
+
+    let available = 0;
     let free = 0;
+    let coming_soon = 0;
+    let bundle_only = 0;
+
     let verified = 0;
     let playable = 0;
     let unsupported = 0;
@@ -118,7 +172,11 @@ export default function App() {
       if (deal.hasExclusiveGamePassDeal) gamePassDeals++;
       if (deal.isHistoricalLow || deal.isGamePassHistoricalLow) historicalLow++;
       if (deal.isGamePass) gamePass++;
-      if (deal.availabilityStatus === 'free') free++;
+
+      if (deal.availabilityStatus === 'available') available++;
+      else if (deal.availabilityStatus === 'free') free++;
+      else if (deal.availabilityStatus === 'coming_soon') coming_soon++;
+      else if (deal.availabilityStatus === 'bundle_only') bundle_only++;
 
       if (deal.handheldCompatibility === 'verified') verified++;
       else if (deal.handheldCompatibility === 'playable') playable++;
@@ -131,8 +189,15 @@ export default function App() {
       gamePassDeals,
       historicalLow,
       gamePass,
-      free,
+      availability: {
+        all: deals.length,
+        available,
+        free,
+        coming_soon,
+        bundle_only,
+      },
       handheld: {
+        all: deals.length,
         playableAny: verified + playable,
         verified,
         playable,
@@ -163,7 +228,20 @@ export default function App() {
         return false;
       }
       if (filters.onlyGamePass && !deal.isGamePass) return false;
-      if (filters.onlyFree && deal.availabilityStatus !== 'free') return false;
+
+      if (
+        filters.availabilityFilter !== 'all' &&
+        deal.availabilityStatus !== filters.availabilityFilter
+      ) {
+        return false;
+      }
+
+      if (filters.maxPriceMxn !== null) {
+        const effectivePrice = getEffectiveSortPrice(deal);
+        if (!Number.isFinite(effectivePrice) || effectivePrice > filters.maxPriceMxn) {
+          return false;
+        }
+      }
 
       if (filters.handheldFilter !== 'all') {
         if (filters.handheldFilter === 'playable_any') {
@@ -211,6 +289,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const catalogGridClasses = isDesktopSidebarOpen
+    ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+    : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+
   return (
     <div className="flex min-h-screen flex-col bg-[#0F1115] text-[#F3F4F6]">
       {showBanner && (
@@ -226,73 +308,85 @@ export default function App() {
         onSearchChange={(value) => updateFilter('searchQuery', value)}
       />
 
-      <FilterBar
-        filters={filters}
-        onUpdateFilter={updateFilter}
-        onResetFilters={resetFilters}
-        totalCount={deals.length}
-        filteredCount={filteredDeals.length}
-        onSaleCount={counts.onSale}
-        gamePassDealsCount={counts.gamePassDeals}
-        historicalLowCount={counts.historicalLow}
-        gamePassCount={counts.gamePass}
-        freeCount={counts.free}
-        handheldCounts={counts.handheld}
-      />
+      <div className="mx-auto flex w-full max-w-[1920px] flex-1 items-start gap-6 px-4 py-5 sm:px-6 lg:px-8">
+        {/* Barra lateral izquierda colapsable (escritorio) + drawer móvil */}
+        <FilterSidebar
+          filters={filters}
+          counts={counts}
+          filteredCount={filteredDeals.length}
+          hasActiveFilters={hasActiveFilters}
+          isDesktopOpen={isDesktopSidebarOpen}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onUpdateFilter={updateFilter}
+          onResetFilters={resetFilters}
+        />
 
-      <main
-        id="catalogo"
-        className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
-      >
-        {isLoading ? (
-          <CatalogSkeleton />
-        ) : filteredDeals.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-[#262B36] bg-[#181B22] px-6 py-16 text-center">
-            <SearchX
-              className="h-10 w-10 text-[#6B7280]"
-              aria-hidden="true"
-            />
-            <h2 className="mt-4 font-display text-lg font-bold text-[#F3F4F6]">
-              No encontramos juegos Play Anywhere con esos filtros
-            </h2>
-            <p className="mt-1.5 max-w-md text-sm text-[#9CA3AF]">
-              Prueba quitar alguno de los filtros activos o buscar con otro
-              término para ver todo el catálogo de Xbox Play Anywhere México.
-            </p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#107C10] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#15803D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Limpiar filtros</span>
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {paginatedDeals.map((deal) => (
-                <GameCard
-                  key={deal.listingId}
-                  deal={deal}
-                  onSelect={setSelectedDeal}
-                />
-              ))}
+        {/* Contenido principal fluido */}
+        <main id="catalogo" className="min-w-0 flex-1">
+          <CatalogToolbar
+            filters={filters}
+            totalCount={deals.length}
+            filteredCount={filteredDeals.length}
+            activeFilterCount={activeFilterCount}
+            isDesktopSidebarOpen={isDesktopSidebarOpen}
+            onToggleDesktopSidebar={toggleDesktopSidebar}
+            onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+            onUpdateFilter={updateFilter}
+            onResetFilters={resetFilters}
+          />
+
+          {isLoading ? (
+            <CatalogSkeleton isSidebarOpen={isDesktopSidebarOpen} />
+          ) : filteredDeals.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-[#262B36] bg-[#181B22] px-6 py-16 text-center">
+              <SearchX
+                className="h-10 w-10 text-[#6B7280]"
+                aria-hidden="true"
+              />
+              <h2 className="mt-4 font-display text-lg font-bold text-[#F3F4F6]">
+                No encontramos juegos Play Anywhere con esos filtros
+              </h2>
+              <p className="mt-1.5 max-w-md text-sm text-[#9CA3AF]">
+                Prueba quitar alguno de los filtros activos o ajustar el precio
+                máximo para explorar todo el catálogo de Xbox Play Anywhere
+                México.
+              </p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#107C10] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#15803D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Limpiar filtros</span>
+              </button>
             </div>
+          ) : (
+            <>
+              <div className={catalogGridClasses}>
+                {paginatedDeals.map((deal) => (
+                  <GameCard
+                    key={deal.listingId}
+                    deal={deal}
+                    onSelect={setSelectedDeal}
+                  />
+                ))}
+              </div>
 
-            <PaginationBar
-              currentPage={safePage}
-              totalPages={totalPages}
-              totalItems={filteredDeals.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={handlePageChange}
-            />
-          </>
-        )}
-      </main>
+              <PaginationBar
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredDeals.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={handlePageChange}
+              />
+            </>
+          )}
+        </main>
+      </div>
 
       <footer className="border-t border-[#262B36] bg-[#0F1115]">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[#6B7280] sm:flex-row sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1920px] flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-[#6B7280] sm:flex-row sm:px-6 lg:px-8">
           <p>
             XDeals MX — Catálogo exclusivo de juegos Xbox Play Anywhere en MXN.
           </p>
@@ -303,7 +397,7 @@ export default function App() {
         </div>
       </footer>
 
-      <GameDetailDrawer
+      <GameDetailModal
         deal={selectedDeal}
         onClose={() => setSelectedDeal(null)}
       />
