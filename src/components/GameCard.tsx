@@ -9,7 +9,10 @@ interface GameCardProps {
 }
 
 export function GameCard({ deal, onSelect }: GameCardProps) {
-  const isDiscounted = deal.discountPercent > 0 && deal.currentPrice < deal.basePrice;
+  const isDiscounted =
+    !deal.isFree &&
+    deal.discountPercent > 0 &&
+    deal.currentPrice < deal.basePrice;
   const releaseYear = deal.releaseDate ? deal.releaseDate.slice(0, 4) : null;
 
   return (
@@ -31,7 +34,7 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
             aria-hidden="true"
           />
 
-          {/* Pill de descuento */}
+          {/* Indicador de descuento */}
           {isDiscounted && (
             <span className="absolute right-2.5 top-2.5 rounded-md bg-[#107C10] px-2 py-1 font-mono text-xs font-bold text-white shadow-sm tabular-nums">
               -{deal.discountPercent}%
@@ -88,25 +91,52 @@ export function GameCard({ deal, onSelect }: GameCardProps) {
           <div className="mt-auto pt-4">
             <div className="flex items-end justify-between gap-2 border-t border-[#262B36] pt-3">
               <div>
-                <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-lg font-bold tracking-tight text-[#F3F4F6] tabular-nums">
-                    {formatMxnCompact(deal.currentPrice)}
-                  </span>
-                  <span className="font-mono text-[11px] font-medium text-[#9CA3AF]">
-                    {deal.currency}
-                  </span>
-                </div>
-                {isDiscounted ? (
-                  <p className="mt-0.5 font-mono text-xs text-[#6B7280] line-through tabular-nums">
-                    {formatMxnCompact(deal.basePrice)} {deal.currency}
-                  </p>
+                {deal.isFree ? (
+                  <>
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-lg font-bold tracking-tight text-[#22D3EE]">
+                        Gratis
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#6B7280]">
+                      Juego gratuito
+                    </p>
+                  </>
                 ) : (
-                  <p className="mt-0.5 text-xs text-[#6B7280]">Precio base</p>
+                  <>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-lg font-bold tracking-tight text-[#F3F4F6] tabular-nums">
+                        {formatMxnCompact(deal.currentPrice)}
+                      </span>
+                      <span className="font-mono text-[11px] font-medium text-[#9CA3AF]">
+                        {deal.currency}
+                      </span>
+                    </div>
+
+                    {isDiscounted ? (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-mono text-xs text-[#6B7280] line-through tabular-nums">
+                          {formatMxnCompact(deal.basePrice)} {deal.currency}
+                        </span>
+                        {deal.requiresGamePassForDeal && (
+                          <span className="text-[11px] font-semibold text-[#86EFAC]">
+                            con Game Pass
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-[#6B7280]">
+                        Precio base
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
               <div className="text-right">
-                {isDiscounted && deal.dealEndsAt ? (
+                {deal.isFree ? (
+                  <p className="text-[11px] text-[#6B7280]">Xbox + PC</p>
+                ) : isDiscounted && deal.dealEndsAt ? (
                   <p className="text-[11px] text-[#9CA3AF] tabular-nums">
                     Hasta {formatShortChartDate(deal.dealEndsAt)}
                   </p>

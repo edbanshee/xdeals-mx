@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, RotateCcw, SearchX } from 'lucide-react';
+import { RotateCcw, SearchX } from 'lucide-react';
 import { DemoBanner } from './components/DemoBanner';
 import { FilterBar } from './components/FilterBar';
 import { GameCard } from './components/GameCard';
 import { GameDetailDrawer } from './components/GameDetailDrawer';
 import { Header } from './components/Header';
+import { PaginationBar } from './components/PaginationBar';
 import { fetchDeals } from './services/dataService';
 import type { DataSourceMode, FilterState, GameDeal } from './types/deals';
 
@@ -15,6 +16,7 @@ const INITIAL_FILTERS: FilterState = {
   onlyOnSale: false,
   onlyHistoricalLow: false,
   onlyGamePass: false,
+  onlyFree: false,
   sortBy: 'discount_desc',
 };
 
@@ -51,7 +53,7 @@ export default function App() {
   const [showBanner, setShowBanner] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedDeal, setSelectedDeal] = useState<GameDeal | null>(null);
 
   useEffect(() => {
@@ -76,24 +78,26 @@ export default function App() {
     value: FilterState[K]
   ) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
-    setVisibleCount(PAGE_SIZE);
+    setCurrentPage(1);
   };
 
   const resetFilters = () => {
     setFilters(INITIAL_FILTERS);
-    setVisibleCount(PAGE_SIZE);
+    setCurrentPage(1);
   };
 
   const counts = useMemo(() => {
     let onSale = 0;
     let historicalLow = 0;
     let gamePass = 0;
+    let free = 0;
     for (const deal of deals) {
       if (deal.discountPercent > 0) onSale++;
       if (deal.isHistoricalLow) historicalLow++;
       if (deal.isGamePass) gamePass++;
+      if (deal.isFree) free++;
     }
-    return { onSale, historicalLow, gamePass };
+    return { onSale, historicalLow, gamePass, free };
   }, [deals]);
 
   const filteredDeals = useMemo(() => {
@@ -108,6 +112,7 @@ export default function App() {
       if (filters.onlyOnSale && deal.discountPercent <= 0) return false;
       if (filters.onlyHistoricalLow && !deal.isHistoricalLow) return false;
       if (filters.onlyGamePass && !deal.isGamePass) return false;
+      if (filters.onlyFree && !deal.isFree) return false;
       return true;
     });
 
@@ -119,18 +124,28 @@ export default function App() {
         return a.currentPrice - b.currentPrice;
       }
       if (filters.sortBy === 'price_asc') {
-        return a.currentPrice - b.currentPrice;
+        if (a.currentPrice !== b.currentPrice) {
+          return a.currentPrice - b.currentPrice;
+        }
+        return a.title.localeCompare(b.title, 'es-MX');
       }
       return a.title.localeCompare(b.title, 'es-MX');
     });
   }, [deals, filters]);
 
-  const visibleDeals = useMemo(
-    () => filteredDeals.slice(0, visibleCount),
-    [filteredDeals, visibleCount]
-  );
+  const totalPages = Math.max(1, Math.ceil(filteredDeals.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
 
-  const remainingCount = Math.max(0, filteredDeals.length - visibleDeals.length);
+  const paginatedDeals = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredDeals.slice(start, start + PAGE_SIZE);
+  }, [filteredDeals, safePage]);
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0F1115] text-[#F3F4F6]">
@@ -156,6 +171,7 @@ export default function App() {
         onSaleCount={counts.onSale}
         historicalLowCount={counts.historicalLow}
         gamePassCount={counts.gamePass}
+        freeCount={counts.free}
       />
 
       <main
@@ -189,7 +205,7 @@ export default function App() {
         ) : (
           <>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {visibleDeals.map((deal) => (
+              {paginatedDeals.map((deal) => (
                 <GameCard
                   key={deal.listingId}
                   deal={deal}
@@ -198,20 +214,13 @@ export default function App() {
               ))}
             </div>
 
-            {remainingCount > 0 && (
-              <div className="mt-8 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#262B36] bg-[#181B22] px-6 text-sm font-semibold text-[#F3F4F6] transition-colors hover:border-[#374151] hover:bg-[#1F242E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
-                >
-                  <span>
-                    Mostrar más juegos ({remainingCount} restantes)
-                  </span>
-                  <ChevronDown className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
-                </button>
-              </div>
-            )}
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={filteredDeals.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={handlePageChange}
+            />
           </>
         )}
       </main>

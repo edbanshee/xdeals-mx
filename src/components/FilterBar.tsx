@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  Gift,
   Layers,
   RotateCcw,
   Tag,
@@ -19,6 +20,7 @@ interface FilterBarProps {
   onSaleCount: number;
   historicalLowCount: number;
   gamePassCount: number;
+  freeCount: number;
 }
 
 export function FilterBar({
@@ -30,11 +32,13 @@ export function FilterBar({
   onSaleCount,
   historicalLowCount,
   gamePassCount,
+  freeCount,
 }: FilterBarProps) {
   const hasActiveFilters =
     filters.onlyOnSale ||
     filters.onlyHistoricalLow ||
     filters.onlyGamePass ||
+    filters.onlyFree ||
     filters.searchQuery.trim().length > 0;
 
   return (
@@ -43,7 +47,7 @@ export function FilterBar({
       className="border-b border-[#262B36] bg-[#0F1115]/95 backdrop-blur-md md:sticky md:top-[65px] md:z-20"
     >
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        {/* Chips interactivos */}
+        {/* Controles de filtro */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Toggle: En oferta */}
           <button
@@ -59,7 +63,7 @@ export function FilterBar({
             <Tag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>En oferta</span>
             <span className="font-mono text-[11px] tabular-nums opacity-75">
-              ({onSaleCount})
+              ({onSaleCount.toLocaleString('es-MX')})
             </span>
           </button>
 
@@ -79,7 +83,7 @@ export function FilterBar({
             <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Mínimo histórico</span>
             <span className="font-mono text-[11px] tabular-nums opacity-75">
-              ({historicalLowCount})
+              ({historicalLowCount.toLocaleString('es-MX')})
             </span>
           </button>
 
@@ -97,9 +101,27 @@ export function FilterBar({
             }`}
           >
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Incluido en Game Pass</span>
+            <span>Game Pass</span>
             <span className="font-mono text-[11px] tabular-nums opacity-75">
-              ({gamePassCount})
+              ({gamePassCount.toLocaleString('es-MX')})
+            </span>
+          </button>
+
+          {/* Toggle: Gratis */}
+          <button
+            type="button"
+            onClick={() => onUpdateFilter('onlyFree', !filters.onlyFree)}
+            aria-pressed={filters.onlyFree}
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+              filters.onlyFree
+                ? 'border-[#06B6D4] bg-[#06B6D4]/20 text-[#22D3EE]'
+                : 'border-[#262B36] bg-[#181B22] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
+            }`}
+          >
+            <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Gratis</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">
+              ({freeCount.toLocaleString('es-MX')})
             </span>
           </button>
 
@@ -118,8 +140,10 @@ export function FilterBar({
         {/* Ordenamiento y conteo */}
         <div className="flex items-center justify-between gap-4 lg:justify-end">
           <p className="whitespace-nowrap text-xs text-[#9CA3AF] tabular-nums">
-            <span className="font-semibold text-[#F3F4F6]">{filteredCount}</span>{' '}
-            de {totalCount} juegos Play Anywhere
+            <span className="font-semibold text-[#F3F4F6]">
+              {filteredCount.toLocaleString('es-MX')}
+            </span>{' '}
+            de {totalCount.toLocaleString('es-MX')} juegos Play Anywhere
           </p>
 
           <div className="flex items-center gap-2">

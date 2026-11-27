@@ -23,7 +23,12 @@ jobs:
       - name: Instalar dependencias del proyecto
         run: npm install --omit=dev --no-audit --no-fund
 
-      - name: Ejecutar recolector de Xbox México
+      - name: Instalar Playwright Chromium para captura del catálogo Play Anywhere
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+
+      - name: Ejecutar recolector de Xbox Play Anywhere México
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

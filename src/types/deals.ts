@@ -20,6 +20,8 @@ export interface GameDeal {
   currency: string;
   isPlayAnywhere: true;
   isGamePass: boolean;
+  requiresGamePassForDeal: boolean;
+  isFree: boolean;
   basePrice: number;
   currentPrice: number;
   lowestPrice: number;
@@ -29,6 +31,7 @@ export interface GameDeal {
   storeUrl: string;
   updatedAt: string;
   priceHistory: PricePoint[];
+  priceHistoryLoaded?: boolean;
 }
 
 export type DataSourceMode = 'supabase' | 'demo' | 'demo_fallback';
@@ -44,5 +47,6 @@ export interface FilterState {
   onlyOnSale: boolean;
   onlyHistoricalLow: boolean;
   onlyGamePass: boolean;
+  onlyFree: boolean;
   sortBy: SortOption;
 }

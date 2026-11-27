@@ -32,6 +32,7 @@ create table if not exists public.store_listings (
   currency text not null default 'MXN',
   is_play_anywhere boolean not null default false,
   is_game_pass boolean not null default false,
+  requires_game_pass_for_deal boolean not null default false,
   base_price numeric(10, 2) not null check (base_price >= 0),
   current_price numeric(10, 2) not null check (current_price >= 0),
   lowest_price numeric(10, 2) not null check (lowest_price >= 0),
@@ -48,6 +49,10 @@ create table if not exists public.store_listings (
   constraint store_listings_platform_product_market_unique
     unique (platform, store_product_id, market)
 );
+
+-- Migración idempotente para bases ya creadas anteriormente
+alter table public.store_listings
+  add column if not exists requires_game_pass_for_deal boolean not null default false;
 
 -- ----------------------------------------------------------------------------
 -- 3. Tabla de historial de precios (solo se inserta cuando el precio cambia)

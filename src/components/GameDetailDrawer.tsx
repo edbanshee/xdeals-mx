@@ -1,14 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Calendar,
   ExternalLink,
   Gamepad2,
+  Layers,
   Monitor,
   Trophy,
   X,
 } from 'lucide-react';
-import type { GameDeal } from '../types/deals';
+import type { GameDeal, PricePoint } from '../types/deals';
 import {
+  fetchPriceHistoryForListing,
   formatMxn,
   formatSpanishDate,
 } from '../services/dataService';
@@ -21,6 +23,9 @@ interface GameDetailDrawerProps {
 }
 
 export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
+  const [historyPoints, setHistoryPoints] = useState<PricePoint[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+
   useEffect(() => {
     if (!deal) return;
 
@@ -40,10 +45,41 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
     };
   }, [deal, onClose]);
 
+  useEffect(() => {
+    if (!deal) return;
+
+    let isMounted = true;
+    setHistoryPoints(deal.priceHistory);
+
+    if (deal.priceHistoryLoaded || deal.isFree) {
+      setIsLoadingHistory(false);
+      return;
+    }
+
+    setIsLoadingHistory(true);
+    fetchPriceHistoryForListing(deal)
+      .then((points) => {
+        if (!isMounted) return;
+        setHistoryPoints(points);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingHistory(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [deal]);
+
   if (!deal) return null;
 
-  const isDiscounted = deal.discountPercent > 0 && deal.currentPrice < deal.basePrice;
-  const savings = Math.max(0, deal.basePrice - deal.currentPrice);
+  const isDiscounted =
+    !deal.isFree &&
+    deal.discountPercent > 0 &&
+    deal.currentPrice < deal.basePrice;
+  const savings = deal.isFree
+    ? 0
+    : Math.max(0, deal.basePrice - deal.currentPrice);
 
   return (
     <div
@@ -110,30 +146,46 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
 
           {/* Insignias activas + botón externo Xbox Store */}
           <div className="space-y-4">
-            {(deal.isPlayAnywhere || deal.isGamePass || deal.isHistoricalLow) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {deal.isPlayAnywhere && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#06B6D4]/45 bg-[#06B6D4]/15 px-2.5 py-1 text-xs font-semibold text-[#22D3EE]">
-                    <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xbox Play Anywhere</span>
-                  </span>
-                )}
-                {deal.isGamePass && (
-                  <span className="inline-flex items-center rounded-md border border-[#22C55E]/40 bg-[#107C10]/20 px-2.5 py-1 text-xs font-semibold text-[#86EFAC]">
-                    Incluido en Game Pass
-                  </span>
-                )}
-                {deal.isHistoricalLow && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#F59E0B]/45 bg-[#F59E0B]/15 px-2.5 py-1 text-xs font-semibold text-[#FCD34D]">
-                    <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Mínimo histórico</span>
-                  </span>
-                )}
+            <div className="flex flex-wrap items-center gap-2">
+              {deal.isPlayAnywhere && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#06B6D4]/45 bg-[#06B6D4]/15 px-2.5 py-1 text-xs font-semibold text-[#22D3EE]">
+                  <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Xbox Play Anywhere</span>
+                </span>
+              )}
+              {deal.isGamePass && (
+                <span className="inline-flex items-center rounded-md border border-[#22C55E]/40 bg-[#107C10]/20 px-2.5 py-1 text-xs font-semibold text-[#86EFAC]">
+                  Incluido en Game Pass
+                </span>
+              )}
+              {deal.requiresGamePassForDeal && isDiscounted && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#22C55E]/40 bg-[#107C10]/20 px-2.5 py-1 text-xs font-semibold text-[#86EFAC]">
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Oferta con Game Pass</span>
+                </span>
+              )}
+              {deal.isHistoricalLow && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#F59E0B]/45 bg-[#F59E0B]/15 px-2.5 py-1 text-xs font-semibold text-[#FCD34D]">
+                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mínimo histórico</span>
+                </span>
+              )}
+            </div>
+
+            {/* Aviso contextual si la oferta requiere suscripción Game Pass */}
+            {deal.requiresGamePassForDeal && isDiscounted && (
+              <div className="rounded-xl border border-[#22C55E]/30 bg-[#107C10]/12 p-3.5">
+                <p className="text-xs leading-relaxed text-[#D1FAE5]">
+                  Este precio con descuento es exclusivo para miembros con una
+                  suscripción activa de{' '}
+                  <span className="font-semibold text-white">Xbox Game Pass</span>{' '}
+                  en Xbox Store México.
+                </p>
               </div>
             )}
 
-            {/* Explicación breve de Play Anywhere (solo si aplica) */}
+            {/* Explicación breve de Play Anywhere */}
             {deal.isPlayAnywhere && (
               <div className="rounded-xl border border-[#06B6D4]/30 bg-[#06B6D4]/8 p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#22D3EE]">
@@ -141,10 +193,9 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
                   <span>Compatible con Xbox Play Anywhere</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#D1D5DB]">
-                  Al comprar este título digital una sola vez en Xbox Store
-                  México, podrás jugarlo tanto en consolas Xbox como en PC con
-                  Windows, manteniendo sincronizados tus avances, complementos y
-                  logros sin costo adicional.
+                  {deal.isFree
+                    ? 'Este título gratuito es compatible con Xbox Play Anywhere: puedes jugarlo en consolas Xbox y PC con Windows manteniendo sincronizados tus avances y logros.'
+                    : 'Al comprar este título digital una sola vez en Xbox Store México, podrás jugarlo tanto en consolas Xbox como en PC con Windows, manteniendo sincronizados tus avances, complementos y logros sin costo adicional.'}
                 </p>
               </div>
             )}
@@ -163,7 +214,10 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
 
               {isDiscounted && deal.dealEndsAt && (
                 <div className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#262B36] bg-[#0F1115] px-3.5 py-2.5 text-xs text-[#9CA3AF] tabular-nums">
-                  <Calendar className="h-3.5 w-3.5 text-[#22C55E]" aria-hidden="true" />
+                  <Calendar
+                    className="h-3.5 w-3.5 text-[#22C55E]"
+                    aria-hidden="true"
+                  />
                   <span>Oferta hasta {formatSpanishDate(deal.dealEndsAt)}</span>
                 </div>
               )}
@@ -175,22 +229,33 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-[#262B36] bg-[#0F1115] p-3.5">
                 <p className="text-xs text-[#9CA3AF]">Precio actual</p>
-                <p className="mt-1.5 font-mono text-lg font-bold text-[#22C55E] tabular-nums">
-                  {formatMxn(deal.currentPrice)}
+                <p
+                  className={`mt-1.5 font-mono text-lg font-bold tabular-nums ${
+                    deal.isFree ? 'text-[#22D3EE]' : 'text-[#22C55E]'
+                  }`}
+                >
+                  {deal.isFree ? 'Gratis' : formatMxn(deal.currentPrice)}
                 </p>
-                {savings > 0 ? (
+                {deal.isFree ? (
+                  <p className="mt-1 text-[11px] text-[#6B7280]">
+                    Descarga sin costo
+                  </p>
+                ) : savings > 0 ? (
                   <p className="mt-1 text-[11px] text-[#86EFAC] tabular-nums">
                     Ahorras {formatMxn(savings)}
+                    {deal.requiresGamePassForDeal ? ' con Game Pass' : ''}
                   </p>
                 ) : (
-                  <p className="mt-1 text-[11px] text-[#6B7280]">Sin descuento</p>
+                  <p className="mt-1 text-[11px] text-[#6B7280]">
+                    Sin descuento
+                  </p>
                 )}
               </div>
 
               <div className="rounded-xl border border-[#262B36] bg-[#0F1115] p-3.5">
                 <p className="text-xs text-[#9CA3AF]">Precio base</p>
                 <p className="mt-1.5 font-mono text-lg font-bold text-[#F3F4F6] tabular-nums">
-                  {formatMxn(deal.basePrice)}
+                  {deal.isFree ? 'Gratis' : formatMxn(deal.basePrice)}
                 </p>
                 <p className="mt-1 text-[11px] text-[#6B7280]">
                   Lista oficial MX
@@ -200,39 +265,55 @@ export function GameDetailDrawer({ deal, onClose }: GameDetailDrawerProps) {
               <div className="rounded-xl border border-[#262B36] bg-[#0F1115] p-3.5">
                 <p className="text-xs text-[#9CA3AF]">Mínimo histórico</p>
                 <p className="mt-1.5 font-mono text-lg font-bold text-[#FCD34D] tabular-nums">
-                  {formatMxn(deal.lowestPrice)}
+                  {deal.isFree ? 'Gratis' : formatMxn(deal.lowestPrice)}
                 </p>
                 <p className="mt-1 text-[11px] text-[#9CA3AF]">
-                  {deal.isHistoricalLow
-                    ? 'Igualado hoy'
-                    : 'Mejor precio registrado'}
+                  {deal.isFree
+                    ? 'Siempre gratuito'
+                    : deal.isHistoricalLow
+                      ? 'Igualado hoy'
+                      : 'Mejor precio registrado'}
                 </p>
               </div>
             </div>
           </section>
 
           {/* Gráfica escalonada de historial de precios */}
-          <section
-            aria-label="Historial de precios"
-            className="rounded-xl border border-[#262B36] bg-[#0F1115] p-4"
-          >
-            <div className="mb-3 flex items-baseline justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-[#F3F4F6]">
-                Historial de precios (MXN)
-              </h3>
-              <span className="text-[11px] text-[#9CA3AF] tabular-nums">
-                {deal.priceHistory.length}{' '}
-                {deal.priceHistory.length === 1 ? 'registro' : 'registros'}
-              </span>
-            </div>
+          {!deal.isFree && (
+            <section
+              aria-label="Historial de precios"
+              className="rounded-xl border border-[#262B36] bg-[#0F1115] p-4"
+            >
+              <div className="mb-3 flex items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F3F4F6]">
+                  Historial de precios (MXN)
+                </h3>
+                <span className="text-[11px] text-[#9CA3AF] tabular-nums">
+                  {isLoadingHistory
+                    ? 'Cargando historial…'
+                    : `${historyPoints.length} ${
+                        historyPoints.length === 1 ? 'registro' : 'registros'
+                      }`}
+                </span>
+              </div>
 
-            <PriceHistoryChart
-              history={deal.priceHistory}
-              basePrice={deal.basePrice}
-              currentPrice={deal.currentPrice}
-              lowestPrice={deal.lowestPrice}
-            />
-          </section>
+              {isLoadingHistory ? (
+                <div className="flex h-56 items-center justify-center rounded-lg border border-[#262B36]/60 bg-[#181B22]/40">
+                  <div className="space-y-2 text-center">
+                    <div className="mx-auto h-5 w-36 animate-pulse rounded bg-[#262B36]" />
+                    <div className="mx-auto h-3 w-48 animate-pulse rounded bg-[#262B36]/60" />
+                  </div>
+                </div>
+              ) : (
+                <PriceHistoryChart
+                  history={historyPoints}
+                  basePrice={deal.basePrice}
+                  currentPrice={deal.currentPrice}
+                  lowestPrice={deal.lowestPrice}
+                />
+              )}
+            </section>
+          )}
         </div>
       </aside>
     </div>

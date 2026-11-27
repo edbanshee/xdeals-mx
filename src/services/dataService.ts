@@ -26,6 +26,7 @@ interface RawListingRow {
   currency: string;
   is_play_anywhere: boolean;
   is_game_pass: boolean;
+  requires_game_pass_for_deal?: boolean | null;
   base_price: number | string;
   current_price: number | string;
   lowest_price: number | string;
@@ -34,11 +35,11 @@ interface RawListingRow {
   store_url: string | null;
   updated_at: string;
   games: RawGameRow | RawGameRow[] | null;
-  price_history: RawPriceHistoryRow[] | null;
 }
 
 const SUPABASE_PAGE_SIZE = 1000;
 let cachedClient: SupabaseClient | null = null;
+const priceHistoryCache = new Map<string, PricePoint[]>();
 
 function isConfiguredEnvValue(value: string | undefined): boolean {
   if (!value) return false;
@@ -84,6 +85,41 @@ function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
+function buildSelectClause(includeGamePassDealColumn: boolean): string {
+  return `
+    id,
+    game_id,
+    store_product_id,
+    market,
+    currency,
+    is_play_anywhere,
+    is_game_pass,
+    ${includeGamePassDealColumn ? 'requires_game_pass_for_deal,' : ''}
+    base_price,
+    current_price,
+    lowest_price,
+    discount_percent,
+    deal_ends_at,
+    store_url,
+    updated_at,
+    games!inner (
+      id,
+      title,
+      slug,
+      cover_url,
+      publisher,
+      release_date
+    )
+  `;
+}
+
+function isMissingGamePassDealColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const pgErr = err as { code?: string; message?: string; details?: string };
+  const combined = `${pgErr.code ?? ''} ${pgErr.message ?? ''} ${pgErr.details ?? ''}`;
+  return /requires_game_pass_for_deal|42703|PGRST204/i.test(combined);
+}
+
 function mapRowToDeal(row: RawListingRow): GameDeal | null {
   const game = Array.isArray(row.games) ? row.games[0] : row.games;
   if (!game) return null;
@@ -91,38 +127,27 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
   const basePrice = Number(row.base_price ?? 0);
   const currentPrice = Number(row.current_price ?? 0);
   const lowestPrice = Number(row.lowest_price ?? currentPrice);
-  const computedDiscount =
-    typeof row.discount_percent === 'number'
+  const isFree = basePrice === 0 && currentPrice === 0;
+
+  const computedDiscount = isFree
+    ? 0
+    : typeof row.discount_percent === 'number'
       ? row.discount_percent
       : basePrice > 0 && currentPrice < basePrice
         ? Math.round(((basePrice - currentPrice) / basePrice) * 100)
         : 0;
 
-  const history: PricePoint[] = (row.price_history ?? [])
-    .map((point) => ({
-      id: point.id,
-      basePrice: Number(point.base_price ?? basePrice),
-      salePrice: Number(point.sale_price ?? currentPrice),
-      recordedAt: point.recorded_at,
-    }))
-    .sort(
-      (a, b) =>
-        new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
-    );
-
-  if (history.length === 0) {
-    history.push({
-      id: `${row.id}-initial`,
-      basePrice,
-      salePrice: currentPrice,
-      recordedAt: row.updated_at || new Date().toISOString(),
-    });
-  }
-
   const isHistoricalLow =
-    computedDiscount > 0 && currentPrice <= lowestPrice + 0.01;
+    !isFree && computedDiscount > 0 && currentPrice <= lowestPrice + 0.01;
 
   const fallbackStoreUrl = `https://www.xbox.com/es-MX/games/store/${game.slug}/${row.store_product_id}`;
+
+  const initialPoint: PricePoint = {
+    id: `${row.id}-current`,
+    basePrice,
+    salePrice: currentPrice,
+    recordedAt: row.updated_at || new Date().toISOString(),
+  };
 
   return {
     listingId: row.id,
@@ -137,6 +162,10 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     currency: row.currency || 'MXN',
     isPlayAnywhere: true,
     isGamePass: Boolean(row.is_game_pass),
+    requiresGamePassForDeal: Boolean(
+      row.requires_game_pass_for_deal && computedDiscount > 0
+    ),
+    isFree,
     basePrice,
     currentPrice,
     lowestPrice,
@@ -145,7 +174,8 @@ function mapRowToDeal(row: RawListingRow): GameDeal | null {
     dealEndsAt: row.deal_ends_at,
     storeUrl: row.store_url || fallbackStoreUrl,
     updatedAt: row.updated_at,
-    priceHistory: history,
+    priceHistory: [initialPoint],
+    priceHistoryLoaded: false,
   };
 }
 
@@ -161,45 +191,15 @@ export async function fetchDeals(): Promise<DealsResponse> {
 
   try {
     const allRows: RawListingRow[] = [];
+    let includeGamePassDealColumn = true;
     let from = 0;
 
-    // Pagina de 1,000 en 1,000 para superar el límite por defecto de PostgREST
+    // Pagina de 1,000 en 1,000 sin unir price_history para mantener carga inicial < 1s
     while (true) {
       const to = from + SUPABASE_PAGE_SIZE - 1;
       const { data, error } = await supabase
         .from('store_listings')
-        .select(
-          `
-          id,
-          game_id,
-          store_product_id,
-          market,
-          currency,
-          is_play_anywhere,
-          is_game_pass,
-          base_price,
-          current_price,
-          lowest_price,
-          discount_percent,
-          deal_ends_at,
-          store_url,
-          updated_at,
-          games!inner (
-            id,
-            title,
-            slug,
-            cover_url,
-            publisher,
-            release_date
-          ),
-          price_history (
-            id,
-            base_price,
-            sale_price,
-            recorded_at
-          )
-        `
-        )
+        .select(buildSelectClause(includeGamePassDealColumn))
         .eq('platform', 'xbox')
         .eq('market', 'MX')
         .eq('is_play_anywhere', true)
@@ -208,6 +208,14 @@ export async function fetchDeals(): Promise<DealsResponse> {
         .range(from, to);
 
       if (error) {
+        if (
+          includeGamePassDealColumn &&
+          from === 0 &&
+          isMissingGamePassDealColumnError(error)
+        ) {
+          includeGamePassDealColumn = false;
+          continue;
+        }
         throw error;
       }
 
@@ -262,6 +270,56 @@ export async function fetchDeals(): Promise<DealsResponse> {
       mode: 'demo_fallback',
       errorMessage: `Mostrando catálogo demo por error de conexión con Supabase: ${message}`,
     };
+  }
+}
+
+/**
+ * Carga el historial de precios bajo demanda al abrir un juego (con caché en sesión).
+ * Evita descargar decenas de miles de filas de price_history en la carga inicial.
+ */
+export async function fetchPriceHistoryForListing(
+  deal: GameDeal
+): Promise<PricePoint[]> {
+  if (deal.priceHistoryLoaded) {
+    return deal.priceHistory;
+  }
+
+  const cached = priceHistoryCache.get(deal.listingId);
+  if (cached) {
+    return cached;
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return deal.priceHistory;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('price_history')
+      .select('id, base_price, sale_price, recorded_at')
+      .eq('listing_id', deal.listingId)
+      .order('recorded_at', { ascending: true })
+      .limit(180);
+
+    if (error) {
+      throw error;
+    }
+
+    const rows = (data ?? []) as RawPriceHistoryRow[];
+    const mapped: PricePoint[] = rows.map((point) => ({
+      id: point.id,
+      basePrice: Number(point.base_price ?? deal.basePrice),
+      salePrice: Number(point.sale_price ?? deal.currentPrice),
+      recordedAt: point.recorded_at,
+    }));
+
+    const result = mapped.length > 0 ? mapped : deal.priceHistory;
+    priceHistoryCache.set(deal.listingId, result);
+    return result;
+  } catch (err) {
+    console.error('[XDeals MX] Error al cargar price_history bajo demanda:', err);
+    return deal.priceHistory;
   }
 }
 
