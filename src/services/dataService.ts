@@ -60,11 +60,18 @@ export function isSupabaseConfigured(): boolean {
   return isConfiguredEnvValue(url) && isConfiguredEnvValue(anonKey);
 }
 
+function normalizeSupabaseUrl(rawUrl: string): string {
+  return rawUrl
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
 function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
   if (!cachedClient) {
     cachedClient = createClient(
-      import.meta.env.VITE_SUPABASE_URL.trim(),
+      normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL),
       import.meta.env.VITE_SUPABASE_ANON_KEY.trim(),
       {
         auth: {
@@ -219,10 +226,26 @@ export async function fetchDeals(
       mode: 'supabase',
     };
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : 'No se pudo consultar Supabase en este momento.';
+    console.error('[XDeals MX] Error al consultar Supabase:', err);
+    let message = 'No se pudo consultar Supabase en este momento.';
+    if (err instanceof Error && err.message) {
+      message = err.message;
+    } else if (err && typeof err === 'object') {
+      const pgErr = err as {
+        message?: string;
+        code?: string;
+        details?: string;
+        hint?: string;
+      };
+      const parts = [
+        pgErr.code ? `[${pgErr.code}]` : '',
+        pgErr.message || '',
+        pgErr.details || '',
+      ].filter(Boolean);
+      if (parts.length > 0) {
+        message = parts.join(' ');
+      }
+    }
     return {
       deals: DEMO_DEALS.filter((deal) => deal.platform === platform),
       mode: 'demo_fallback',
