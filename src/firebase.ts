@@ -68,12 +68,22 @@ const firebaseConfig: FirebaseOptions = {
   ),
 };
 
-const rawDatabaseId = resolveConfigValue(
-  import.meta.env.VITE_FIREBASE_DATABASE_ID,
-  localConfig.firestoreDatabaseId
-);
+const envProjectId = cleanValue(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+const envDatabaseId = cleanValue(import.meta.env.VITE_FIREBASE_DATABASE_ID);
+const usingCustomEnvProject =
+  Boolean(envProjectId) && envProjectId !== cleanValue(localConfig.projectId);
+
+const rawDatabaseId =
+  envDatabaseId ||
+  (usingCustomEnvProject ? '' : cleanValue(localConfig.firestoreDatabaseId));
+
+const normalizedDbId = rawDatabaseId.toLowerCase();
 const firestoreDatabaseId =
-  rawDatabaseId && rawDatabaseId !== '(default)' ? rawDatabaseId : '';
+  rawDatabaseId &&
+  normalizedDbId !== 'default' &&
+  normalizedDbId !== '(default)'
+    ? rawDatabaseId
+    : '';
 
 export const missingFirebaseVars: string[] = [];
 if (!firebaseConfig.apiKey) missingFirebaseVars.push('VITE_FIREBASE_API_KEY');
