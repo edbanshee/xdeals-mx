@@ -192,6 +192,15 @@ export function AdminCurationPanel({
     return filteredRows.slice(start, start + ROWS_PER_PAGE);
   }, [filteredRows, safePage]);
 
+  const totalPendingBulkOps = useMemo(() => {
+    if (!bulkPreview) return 0;
+    const directCount = bulkPreview.matched.filter((m) =>
+      selectedMatchLines.has(m.lineNumber)
+    ).length;
+    const ambiguousCount = Object.values(resolvedAmbiguous).filter(Boolean).length;
+    return directCount + ambiguousCount;
+  }, [bulkPreview, selectedMatchLines, resolvedAmbiguous]);
+
   if (!isOpen) return null;
 
   const openInlineEditor = (deal: GameDeal, cur?: CatalogCuration) => {
@@ -291,15 +300,6 @@ export function AdminCurationPanel({
       return next;
     });
   };
-
-  const totalPendingBulkOps = useMemo(() => {
-    if (!bulkPreview) return 0;
-    const directCount = bulkPreview.matched.filter((m) =>
-      selectedMatchLines.has(m.lineNumber)
-    ).length;
-    const ambiguousCount = Object.values(resolvedAmbiguous).filter(Boolean).length;
-    return directCount + ambiguousCount;
-  }, [bulkPreview, selectedMatchLines, resolvedAmbiguous]);
 
   const handleExecuteBulk = async () => {
     if (!bulkPreview || isApplyingBulk) return;
