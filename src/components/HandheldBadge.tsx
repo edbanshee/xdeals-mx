@@ -45,7 +45,7 @@ export function HandheldBadge({
   return (
     <span
       title={`Compatibilidad portátil: ${meta.officialLabel}`}
-      className={`inline-flex items-center border font-semibold whitespace-nowrap ${sizeClasses} ${meta.badgeClasses}`}
+      className={`inline-flex items-center font-medium whitespace-nowrap ${sizeClasses} ${meta.badgeClasses}`}
     >
       <HandheldStatusIcon status={status} className={iconClasses} />
       <span>{label}</span>

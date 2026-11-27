@@ -19,11 +19,9 @@ export const HANDHELD_META: Record<HandheldCompatibility, HandheldMeta> = {
     drawerTitle: 'Optimizado para dispositivos portátiles',
     drawerDescription:
       'Verificado por Xbox para ejecutarse con fluidez en PC portátiles como ROG Xbox Ally: controles integrados listos desde el inicio, interfaz legible en pantalla compacta y rendimiento ajustado sin configuración adicional.',
-    badgeClasses:
-      'border-[#22C55E]/40 bg-[#107C10]/20 text-[#86EFAC]',
-    drawerContainerClasses:
-      'border-[#22C55E]/35 bg-[#107C10]/10',
-    drawerTitleClasses: 'text-[#86EFAC]',
+    badgeClasses: 'bg-[#1D2C24] text-[#78C894]',
+    drawerContainerClasses: 'border-[#2B303B] bg-[#20242C]',
+    drawerTitleClasses: 'text-[#78C894]',
   },
   playable: {
     status: 'playable',
@@ -32,11 +30,9 @@ export const HANDHELD_META: Record<HandheldCompatibility, HandheldMeta> = {
     drawerTitle: 'Mayormente compatible en portátiles',
     drawerDescription:
       'Jugable en PC portátiles como ROG Xbox Ally, aunque puede requerir ajustes menores dentro del juego (como escalar texto, cambiar resolución o usar el teclado táctil ocasionalmente en menús o lanzadores).',
-    badgeClasses:
-      'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FCD34D]',
-    drawerContainerClasses:
-      'border-[#F59E0B]/35 bg-[#F59E0B]/10',
-    drawerTitleClasses: 'text-[#FCD34D]',
+    badgeClasses: 'bg-[#2D271C] text-[#DFB76A]',
+    drawerContainerClasses: 'border-[#2B303B] bg-[#20242C]',
+    drawerTitleClasses: 'text-[#DFB76A]',
   },
   unsupported: {
     status: 'unsupported',
@@ -45,11 +41,9 @@ export const HANDHELD_META: Record<HandheldCompatibility, HandheldMeta> = {
     drawerTitle: 'No compatible con dispositivos portátiles',
     drawerDescription:
       'Xbox marca este título como no compatible actualmente en PC portátiles como ROG Xbox Ally (por requisitos técnicos, sistema antitrampas o falta de soporte de controles en formato portátil). Sí funciona en tu consola Xbox o PC de escritorio compatible.',
-    badgeClasses:
-      'border-[#EF4444]/35 bg-[#EF4444]/12 text-[#FCA5A5]',
-    drawerContainerClasses:
-      'border-[#EF4444]/35 bg-[#EF4444]/10',
-    drawerTitleClasses: 'text-[#FCA5A5]',
+    badgeClasses: 'bg-[#2E2023] text-[#DF8E92]',
+    drawerContainerClasses: 'border-[#2B303B] bg-[#20242C]',
+    drawerTitleClasses: 'text-[#DF8E92]',
   },
   unknown: {
     status: 'unknown',
@@ -58,10 +52,8 @@ export const HANDHELD_META: Record<HandheldCompatibility, HandheldMeta> = {
     drawerTitle: 'Aún no probado en dispositivos portátiles',
     drawerDescription:
       'Microsoft todavía no ha publicado una evaluación oficial de compatibilidad portátil para este juego. Al ser Xbox Play Anywhere puedes instalarlo en tu ROG Xbox Ally, pero el rendimiento o la lectura en pantalla aún no están certificados.',
-    badgeClasses:
-      'border-[#374151] bg-[#1F2430]/70 text-[#9CA3AF]',
-    drawerContainerClasses:
-      'border-[#262B36] bg-[#0F1115]',
+    badgeClasses: 'bg-[#232730] text-[#9AA2B0]',
+    drawerContainerClasses: 'border-[#2B303B] bg-[#20242C]',
     drawerTitleClasses: 'text-[#D1D5DB]',
   },
 };

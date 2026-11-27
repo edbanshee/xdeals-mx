@@ -1,26 +1,37 @@
 import { useEffect } from 'react';
 import {
   Check,
+  EyeOff,
   Gamepad2,
   Layers,
+  LayoutGrid,
+  Loader2,
+  LogIn,
+  Pencil,
   Percent,
+  Plus,
   RotateCcw,
   Tag,
   TrendingDown,
   X,
 } from 'lucide-react';
+import { useUserLists } from '../contexts/UserListsContext';
 import type {
   AvailabilityFilter,
   FilterState,
   HandheldFilter,
 } from '../types/deals';
+import { LIST_ACCENT_META, type UserList } from '../types/lists';
 import { HandheldStatusIcon } from './HandheldBadge';
 
 export interface CatalogCounts {
+  total: number;
   onSale: number;
   gamePassDeals: number;
   historicalLow: number;
   gamePass: number;
+  ownedInCatalog: number;
+  listCounts: Record<string, number>;
   availability: {
     all: number;
     available: number;
@@ -51,6 +62,8 @@ interface FilterSidebarProps {
     value: FilterState[K]
   ) => void;
   onResetFilters: () => void;
+  onOpenCreateList: () => void;
+  onOpenEditList: (list: UserList) => void;
 }
 
 const PRICE_PRESETS: Array<{ label: string; value: number | null }> = [
@@ -68,15 +81,32 @@ function FilterSections({
   hasActiveFilters,
   onUpdateFilter,
   onResetFilters,
+  onOpenCreateList,
+  onOpenEditList,
 }: Pick<
   FilterSidebarProps,
-  'filters' | 'counts' | 'hasActiveFilters' | 'onUpdateFilter' | 'onResetFilters'
+  | 'filters'
+  | 'counts'
+  | 'hasActiveFilters'
+  | 'onUpdateFilter'
+  | 'onResetFilters'
+  | 'onOpenCreateList'
+  | 'onOpenEditList'
 >) {
+  const { user, authReady, isSigningIn, lists, listsLoading, signInWithGoogle } =
+    useUserLists();
+
   const handheldOptions: Array<{
     value: HandheldFilter;
     label: string;
     count: number;
-    iconType?: 'all' | 'playable_any' | 'verified' | 'playable' | 'unsupported' | 'unknown';
+    iconType?:
+      | 'all'
+      | 'playable_any'
+      | 'verified'
+      | 'playable'
+      | 'unsupported'
+      | 'unknown';
   }> = [
     {
       value: 'all',
@@ -153,15 +183,171 @@ function FilterSections({
   };
 
   return (
-    <div className="divide-y divide-[#262B36]">
+    <div className="divide-y divide-[#2B303B]">
+      {/* 0. Mis listas (cuentas de usuario Google + Firestore) */}
+      <section aria-label="Mis listas personales" className="px-4 py-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-[#F2F4F7]">
+            Mis listas
+          </h2>
+          {user && (
+            <button
+              type="button"
+              onClick={onOpenCreateList}
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#22262E] px-2 text-[11px] font-semibold text-[#D1D5DB] transition-colors hover:bg-[#2B303B] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+            >
+              <Plus className="h-3 w-3 text-[#78C894]" aria-hidden="true" />
+              <span>Nueva</span>
+            </button>
+          )}
+        </div>
+
+        {!authReady ? (
+          <div className="mt-3 space-y-2">
+            <div className="h-8 w-full animate-pulse rounded-lg bg-[#22262E]" />
+            <div className="h-8 w-5/6 animate-pulse rounded-lg bg-[#22262E]" />
+          </div>
+        ) : !user ? (
+          <div className="mt-2.5 rounded-xl bg-[#14171C] p-3">
+            <p className="text-xs leading-relaxed text-[#A3AAB5]">
+              Inicia sesión con Google para llevar registro de los juegos que ya
+              tienes, tus deseados o crear listas por saga.
+            </p>
+            <button
+              type="button"
+              disabled={isSigningIn}
+              onClick={() => {
+                void signInWithGoogle();
+              }}
+              className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#107C10] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#158A15] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+            >
+              {isSigningIn ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>Continuar con Google</span>
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2.5 space-y-1">
+            <button
+              type="button"
+              aria-pressed={filters.selectedListId === null}
+              onClick={() => onUpdateFilter('selectedListId', null)}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
+                filters.selectedListId === null
+                  ? 'bg-[#262B35] text-[#F2F4F7]'
+                  : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <LayoutGrid
+                  className="h-3.5 w-3.5 shrink-0 text-[#8C94A3]"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Todo el catálogo</span>
+              </span>
+              <span className="shrink-0 text-[11px] tabular-nums text-[#8C94A3]">
+                {counts.total.toLocaleString('es-MX')}
+              </span>
+            </button>
+
+            {listsLoading ? (
+              <div className="space-y-1.5 pt-1">
+                <div className="h-8 w-full animate-pulse rounded-lg bg-[#22262E]" />
+                <div className="h-8 w-full animate-pulse rounded-lg bg-[#22262E]" />
+              </div>
+            ) : (
+              lists.map((list) => {
+                const isSelected = filters.selectedListId === list.id;
+                const accentMeta = LIST_ACCENT_META[list.accent];
+                const listCount = counts.listCounts[list.id] ?? 0;
+
+                return (
+                  <div
+                    key={list.id}
+                    className={`group flex items-center gap-1 rounded-lg transition-colors ${
+                      isSelected
+                        ? `${accentMeta.softBgClass} ${accentMeta.softTextClass}`
+                        : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        onUpdateFilter(
+                          'selectedListId',
+                          isSelected ? null : list.id
+                        )
+                      }
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${accentMeta.dotClass}`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{list.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] tabular-nums opacity-80">
+                        {listCount.toLocaleString('es-MX')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenEditList(list)}
+                      aria-label={`Editar lista ${list.name}`}
+                      title="Editar o eliminar lista"
+                      className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#8C94A3] opacity-70 transition-all hover:bg-[#2B303B] hover:text-white group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+                    >
+                      <Pencil className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+
+            {/* Interruptor: Ocultar juegos que ya tengo */}
+            <div className="pt-2">
+              <button
+                type="button"
+                aria-pressed={filters.hideOwned}
+                onClick={() => onUpdateFilter('hideOwned', !filters.hideOwned)}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
+                  filters.hideOwned
+                    ? 'bg-[#1D2C24] text-[#78C894]'
+                    : 'bg-[#14171C] text-[#C9CFD9] hover:bg-[#22262E] hover:text-white'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Ocultar los que ya tengo</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums opacity-85">
+                  <span>{counts.ownedInCatalog.toLocaleString('es-MX')}</span>
+                  {filters.hideOwned && (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Cabecera de filtros */}
       <div className="flex items-center justify-between px-4 py-3.5">
-        <h2 className="font-display text-sm font-bold text-white">Filtros</h2>
+        <h2 className="font-display text-sm font-bold text-[#F2F4F7]">
+          Filtros
+        </h2>
         {hasActiveFilters && (
           <button
             type="button"
             onClick={onResetFilters}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#9CA3AF] transition-colors hover:bg-[#262B36]/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#A3AAB5] transition-colors hover:bg-[#22262E] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             <span>Limpiar</span>
@@ -171,10 +357,10 @@ function FilterSections({
 
       {/* 1. Ofertas y Game Pass */}
       <section aria-label="Ofertas y Game Pass" className="px-4 py-4">
-        <h3 className="text-xs font-semibold text-[#9CA3AF]">
+        <h3 className="text-xs font-semibold text-[#A3AAB5]">
           Ofertas y suscripción
         </h3>
-        <div className="mt-2.5 space-y-1.5">
+        <div className="mt-2.5 space-y-1">
           {[
             {
               key: 'onlyOnSale' as const,
@@ -182,8 +368,7 @@ function FilterSections({
               count: counts.onSale,
               active: filters.onlyOnSale,
               icon: Tag,
-              activeClasses:
-                'border-[#22C55E]/50 bg-[#107C10]/20 text-[#86EFAC]',
+              activeClasses: 'bg-[#1D2C24] text-[#78C894]',
             },
             {
               key: 'onlyGamePassDeals' as const,
@@ -191,8 +376,7 @@ function FilterSections({
               count: counts.gamePassDeals,
               active: filters.onlyGamePassDeals,
               icon: Percent,
-              activeClasses:
-                'border-[#22C55E]/50 bg-[#107C10]/20 text-[#86EFAC]',
+              activeClasses: 'bg-[#1D2C24] text-[#78C894]',
             },
             {
               key: 'onlyHistoricalLow' as const,
@@ -200,8 +384,7 @@ function FilterSections({
               count: counts.historicalLow,
               active: filters.onlyHistoricalLow,
               icon: TrendingDown,
-              activeClasses:
-                'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#FCD34D]',
+              activeClasses: 'bg-[#2D271C] text-[#DFB76A]',
             },
             {
               key: 'onlyGamePass' as const,
@@ -209,8 +392,7 @@ function FilterSections({
               count: counts.gamePass,
               active: filters.onlyGamePass,
               icon: Layers,
-              activeClasses:
-                'border-[#22C55E]/50 bg-[#107C10]/20 text-[#86EFAC]',
+              activeClasses: 'bg-[#1D2C24] text-[#78C894]',
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -220,17 +402,17 @@ function FilterSections({
                 type="button"
                 aria-pressed={item.active}
                 onClick={() => onUpdateFilter(item.key, !item.active)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
                   item.active
                     ? item.activeClasses
-                    : 'border-transparent bg-transparent text-[#D1D5DB] hover:bg-[#0F1115]/80 hover:text-white'
+                    : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{item.label}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums opacity-80">
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums opacity-85">
                   <span>{item.count.toLocaleString('es-MX')}</span>
                   {item.active && (
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -245,10 +427,10 @@ function FilterSections({
       {/* 2. Compatibilidad portátil (ROG Xbox Ally / PC Handheld) */}
       <section aria-label="Compatibilidad portátil" className="px-4 py-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-[#9CA3AF]">
+          <h3 className="text-xs font-semibold text-[#A3AAB5]">
             Compatibilidad portátil
           </h3>
-          <span className="text-[11px] text-[#6B7280]">ROG Xbox Ally</span>
+          <span className="text-[11px] text-[#747C89]">ROG Xbox Ally</span>
         </div>
         <div
           role="radiogroup"
@@ -264,10 +446,10 @@ function FilterSections({
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => onUpdateFilter('handheldFilter', option.value)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
                   isSelected
-                    ? 'border-[#22C55E]/45 bg-[#107C10]/18 text-[#F3F4F6]'
-                    : 'border-transparent text-[#D1D5DB] hover:bg-[#0F1115]/80 hover:text-white'
+                    ? 'bg-[#262B35] text-[#F2F4F7]'
+                    : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
@@ -278,12 +460,12 @@ function FilterSections({
                     <span
                       className={
                         option.iconType === 'verified'
-                          ? 'text-[#86EFAC]'
+                          ? 'text-[#78C894]'
                           : option.iconType === 'playable'
-                            ? 'text-[#FCD34D]'
+                            ? 'text-[#DFB76A]'
                             : option.iconType === 'unsupported'
-                              ? 'text-[#FCA5A5]'
-                              : 'text-[#9CA3AF]'
+                              ? 'text-[#DF8E92]'
+                              : 'text-[#9AA2B0]'
                       }
                     >
                       <HandheldStatusIcon
@@ -295,15 +477,15 @@ function FilterSections({
                     <Gamepad2
                       className={`h-3.5 w-3.5 shrink-0 ${
                         option.iconType === 'playable_any'
-                          ? 'text-[#22D3EE]'
-                          : 'text-[#9CA3AF]'
+                          ? 'text-[#7EAAD8]'
+                          : 'text-[#8C94A3]'
                       }`}
                       aria-hidden="true"
                     />
                   )}
                   <span className="truncate">{option.label}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#9CA3AF]">
+                <span className="shrink-0 text-[11px] tabular-nums text-[#8C94A3]">
                   {option.count.toLocaleString('es-MX')}
                 </span>
               </button>
@@ -315,14 +497,14 @@ function FilterSections({
       {/* 3. Precio máximo (MXN) */}
       <section aria-label="Precio máximo en pesos mexicanos" className="px-4 py-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-[#9CA3AF]">
+          <h3 className="text-xs font-semibold text-[#A3AAB5]">
             Precio máximo (MXN)
           </h3>
           {filters.maxPriceMxn !== null && (
             <button
               type="button"
               onClick={() => onUpdateFilter('maxPriceMxn', null)}
-              className="text-[11px] font-medium text-[#22D3EE] hover:underline"
+              className="text-[11px] font-medium text-[#7EAAD8] hover:underline"
             >
               Quitar
             </button>
@@ -338,10 +520,10 @@ function FilterSections({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onUpdateFilter('maxPriceMxn', preset.value)}
-                className={`h-8 rounded-lg border px-1.5 font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+                className={`h-8 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
                   isSelected
-                    ? 'border-[#22C55E] bg-[#107C10]/25 text-[#86EFAC]'
-                    : 'border-[#262B36] bg-[#0F1115] text-[#D1D5DB] hover:border-[#374151] hover:text-white'
+                    ? 'bg-[#107C10] text-white'
+                    : 'bg-[#22262E] text-[#D1D5DB] hover:bg-[#2B303B] hover:text-white'
                 }`}
               >
                 {preset.label}
@@ -356,7 +538,7 @@ function FilterSections({
           </label>
           <div className="relative">
             <span
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-[#6B7280]"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[#747C89]"
               aria-hidden="true"
             >
               $
@@ -371,10 +553,10 @@ function FilterSections({
               value={filters.maxPriceMxn ?? ''}
               onChange={(e) => handlePriceInputChange(e.target.value)}
               placeholder="Presupuesto exacto..."
-              className="h-9 w-full rounded-lg border border-[#262B36] bg-[#0F1115] pl-7 pr-12 font-mono text-xs text-[#F3F4F6] placeholder-[#6B7280] tabular-nums transition-colors focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E]"
+              className="h-9 w-full rounded-lg border border-[#2B303B] bg-[#14171C] pl-7 pr-12 text-xs text-[#F2F4F7] placeholder-[#747C89] tabular-nums transition-colors focus:border-[#78C894] focus:outline-none focus:ring-1 focus:ring-[#78C894]"
             />
             <span
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#6B7280]"
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#747C89]"
               aria-hidden="true"
             >
               MXN
@@ -385,7 +567,7 @@ function FilterSections({
 
       {/* 4. Disponibilidad */}
       <section aria-label="Disponibilidad en tienda" className="px-4 py-4">
-        <h3 className="text-xs font-semibold text-[#9CA3AF]">Disponibilidad</h3>
+        <h3 className="text-xs font-semibold text-[#A3AAB5]">Disponibilidad</h3>
         <div
           role="radiogroup"
           aria-label="Filtrar por disponibilidad en tienda"
@@ -402,14 +584,14 @@ function FilterSections({
                 onClick={() =>
                   onUpdateFilter('availabilityFilter', option.value)
                 }
-                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
                   isSelected
-                    ? 'border-[#06B6D4]/45 bg-[#06B6D4]/12 text-[#F3F4F6]'
-                    : 'border-transparent text-[#D1D5DB] hover:bg-[#0F1115]/80 hover:text-white'
+                    ? 'bg-[#262B35] text-[#F2F4F7]'
+                    : 'text-[#D1D5DB] hover:bg-[#22262E] hover:text-white'
                 }`}
               >
                 <span className="truncate">{option.label}</span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#9CA3AF]">
+                <span className="shrink-0 text-[11px] tabular-nums text-[#8C94A3]">
                   {option.count.toLocaleString('es-MX')}
                 </span>
               </button>
@@ -431,6 +613,8 @@ export function FilterSidebar({
   onCloseMobile,
   onUpdateFilter,
   onResetFilters,
+  onOpenCreateList,
+  onOpenEditList,
 }: FilterSidebarProps) {
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -456,16 +640,18 @@ export function FilterSidebar({
       {/* Barra lateral izquierda fija y colapsable en escritorio */}
       {isDesktopOpen && (
         <aside
-          aria-label="Panel lateral de filtros"
+          aria-label="Panel lateral de listas y filtros"
           className="hidden w-[272px] shrink-0 lg:block"
         >
-          <div className="sticky top-[76px] max-h-[calc(100vh-92px)] overflow-y-auto rounded-xl border border-[#262B36] bg-[#181B22]">
+          <div className="sticky top-[74px] max-h-[calc(100vh-90px)] overflow-y-auto rounded-xl border border-[#2B303B] bg-[#1A1D22]">
             <FilterSections
               filters={filters}
               counts={counts}
               hasActiveFilters={hasActiveFilters}
               onUpdateFilter={onUpdateFilter}
               onResetFilters={onResetFilters}
+              onOpenCreateList={onOpenCreateList}
+              onOpenEditList={onOpenEditList}
             />
           </div>
         </aside>
@@ -477,7 +663,7 @@ export function FilterSidebar({
           className="fixed inset-0 z-50 flex lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Filtros del catálogo"
+          aria-label="Listas y filtros del catálogo"
         >
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs"
@@ -485,16 +671,16 @@ export function FilterSidebar({
             aria-hidden="true"
           />
 
-          <aside className="relative z-10 flex h-full w-full max-w-xs flex-col border-r border-[#262B36] bg-[#181B22] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#262B36] px-4 py-3.5">
-              <span className="font-display text-sm font-bold text-white">
-                Filtrar catálogo
+          <aside className="relative z-10 flex h-full w-full max-w-xs flex-col border-r border-[#2B303B] bg-[#1A1D22] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#2B303B] px-4 py-3.5">
+              <span className="font-display text-sm font-bold text-[#F2F4F7]">
+                Listas y filtros
               </span>
               <button
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Cerrar filtros"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#262B36] bg-[#0F1115] text-[#9CA3AF] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2B303B] bg-[#22262E] text-[#A3AAB5] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -507,14 +693,16 @@ export function FilterSidebar({
                 hasActiveFilters={hasActiveFilters}
                 onUpdateFilter={onUpdateFilter}
                 onResetFilters={onResetFilters}
+                onOpenCreateList={onOpenCreateList}
+                onOpenEditList={onOpenEditList}
               />
             </div>
 
-            <div className="border-t border-[#262B36] bg-[#0F1115] p-3.5">
+            <div className="border-t border-[#2B303B] bg-[#14171C] p-3.5">
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="h-10 w-full rounded-lg bg-[#107C10] text-xs font-semibold text-white transition-colors hover:bg-[#15803D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] tabular-nums"
+                className="h-10 w-full rounded-lg bg-[#107C10] text-xs font-semibold text-white tabular-nums transition-colors hover:bg-[#158A15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
               >
                 Ver {filteredCount.toLocaleString('es-MX')} juegos
               </button>

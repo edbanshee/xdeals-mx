@@ -9,10 +9,10 @@ interface GameCoverProps {
 }
 
 const FALLBACK_GRADIENTS = [
-  'from-[#132A1E] via-[#181B22] to-[#0F1115]',
-  'from-[#0E2733] via-[#181B22] to-[#0F1115]',
-  'from-[#241E30] via-[#181B22] to-[#0F1115]',
-  'from-[#292017] via-[#181B22] to-[#0F1115]',
+  'from-[#1E2A23] via-[#1A1D22] to-[#121417]',
+  'from-[#1E2530] via-[#1A1D22] to-[#121417]',
+  'from-[#25212C] via-[#1A1D22] to-[#121417]',
+  'from-[#2A241C] via-[#1A1D22] to-[#121417]',
 ];
 
 function pickGradient(title: string): string {
@@ -40,21 +40,21 @@ export function GameCover({
         aria-label={`Portada alternativa de ${title}`}
       >
         <div
-          className="pointer-events-none absolute inset-0 opacity-15"
+          className="pointer-events-none absolute inset-0 opacity-12"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 1px 1px, #9CA3AF 1px, transparent 0)',
+              'radial-gradient(circle at 1px 1px, #9AA2B0 1px, transparent 0)',
             backgroundSize: '20px 20px',
           }}
         />
         <Gamepad2
-          className="relative mb-2.5 h-8 w-8 text-[#22C55E]/70"
+          className="relative mb-2.5 h-8 w-8 text-[#78C894]/70"
           aria-hidden="true"
         />
-        <p className="relative line-clamp-2 font-display text-sm font-bold text-[#F3F4F6]">
+        <p className="relative line-clamp-2 font-display text-sm font-bold text-[#F2F4F7]">
           {title}
         </p>
-        <p className="relative mt-1 truncate max-w-full text-[11px] text-[#9CA3AF]">
+        <p className="relative mt-1 max-w-full truncate text-[11px] text-[#A3AAB5]">
           {publisher}
         </p>
       </div>

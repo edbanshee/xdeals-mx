@@ -77,5 +77,7 @@ export interface FilterState {
   availabilityFilter: AvailabilityFilter;
   maxPriceMxn: number | null;
   handheldFilter: HandheldFilter;
+  selectedListId: string | null;
+  hideOwned: boolean;
   sortBy: SortOption;
 }
