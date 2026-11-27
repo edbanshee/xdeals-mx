@@ -1,11 +1,73 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+
+interface LocalFirebaseAppletConfig {
+  projectId?: string;
+  appId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  measurementId?: string;
+}
+
+// Carga opcional del archivo local (disponible en AI Studio y en desarrollo local).
+// Usar import.meta.glob evita errores de compilación en Vercel cuando el JSON está en .gitignore.
+const localConfigModules = import.meta.glob<{
+  default: LocalFirebaseAppletConfig;
+}>('../firebase-applet-config.json', { eager: true });
+
+const localConfig: LocalFirebaseAppletConfig =
+  Object.values(localConfigModules)[0]?.default ?? {};
+
+function resolveConfigValue(
+  envValue: string | undefined,
+  fallbackValue: string | undefined
+): string {
+  const trimmedEnv = envValue?.trim();
+  if (trimmedEnv) return trimmedEnv;
+  return fallbackValue?.trim() ?? '';
+}
+
+const firebaseConfig: FirebaseOptions = {
+  apiKey: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_API_KEY,
+    localConfig.apiKey
+  ),
+  authDomain: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    localConfig.authDomain
+  ),
+  projectId: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    localConfig.projectId
+  ),
+  storageBucket: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    localConfig.storageBucket
+  ),
+  messagingSenderId: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    localConfig.messagingSenderId
+  ),
+  appId: resolveConfigValue(
+    import.meta.env.VITE_FIREBASE_APP_ID,
+    localConfig.appId
+  ),
+};
+
+const firestoreDatabaseId = resolveConfigValue(
+  import.meta.env.VITE_FIREBASE_DATABASE_ID,
+  localConfig.firestoreDatabaseId
+);
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = firestoreDatabaseId
+  ? getFirestore(app, firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
