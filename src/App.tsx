@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { AdminCurationPanel } from './components/AdminCurationPanel';
 import { CatalogToolbar } from './components/CatalogToolbar';
-import { DemoBanner } from './components/DemoBanner';
 import { FilterSidebar, type CatalogCounts } from './components/FilterSidebar';
 import { GameCard } from './components/GameCard';
 import { GameDetailModal } from './components/GameDetailModal';
@@ -21,7 +20,7 @@ import { useUserLists } from './contexts/UserListsContext';
 import { fetchDeals } from './services/dataService';
 import { sanitizeProductId } from './services/listsService';
 import { matchesCurationFilter } from './types/curation';
-import type { DataSourceMode, FilterState, GameDeal } from './types/deals';
+import type { FilterState, GameDeal } from './types/deals';
 import type { UserList } from './types/lists';
 
 const PAGE_SIZE = 60;
@@ -122,9 +121,6 @@ export default function App() {
   } = useCuration();
 
   const [deals, setDeals] = useState<GameDeal[]>([]);
-  const [mode, setMode] = useState<DataSourceMode>('demo');
-  const [errorMessage, setErrorMessage] = useState<string | undefined>();
-  const [showBanner, setShowBanner] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [currentPage, setCurrentPage] = useState(1);
@@ -144,8 +140,6 @@ export default function App() {
     fetchDeals().then((result) => {
       if (!isMounted) return;
       setDeals(result.deals);
-      setMode(result.mode);
-      setErrorMessage(result.errorMessage);
       setIsLoading(false);
     });
 
@@ -492,14 +486,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#121417] text-[#F2F4F7]">
-      {showBanner && (
-        <DemoBanner
-          mode={mode}
-          errorMessage={errorMessage}
-          onDismiss={() => setShowBanner(false)}
-        />
-      )}
-
       <Header
         searchQuery={filters.searchQuery}
         onSearchChange={(value) => updateFilter('searchQuery', value)}
