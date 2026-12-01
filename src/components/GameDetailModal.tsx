@@ -227,7 +227,7 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 lg:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 lg:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-game-title"
@@ -240,17 +240,17 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
       />
 
       {/* Modal ancho centrado de 2 columnas */}
-      <div className="relative z-10 flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl">
+      <div className="relative z-10 flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl sm:max-h-[92vh]">
         {/* Encabezado */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#2B303B] px-5 py-4 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[#2B303B] px-3.5 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <h2
               id="modal-game-title"
-              className="truncate font-display text-lg font-bold text-[#F2F4F7] sm:text-xl"
+              className="truncate font-display text-base font-bold text-[#F2F4F7] sm:text-xl"
             >
               {deal.title}
             </h2>
-            <p className="mt-0.5 truncate text-xs text-[#A3AAB5]">
+            <p className="mt-0.5 truncate text-[11px] text-[#A3AAB5] sm:text-xs">
               <span>{deal.publisher}</span>
               {deal.releaseDate && (
                 <>
@@ -266,14 +266,14 @@ export function GameDetailModal({ deal, onClose }: GameDetailModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar detalle del juego"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#2B303B] bg-[#22262E] text-[#A3AAB5] transition-colors hover:border-[#3A404E] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#2B303B] bg-[#22262E] text-[#A3AAB5] transition-colors hover:border-[#3A404E] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] sm:h-9 sm:w-9"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Cuerpo en 2 columnas */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* Columna izquierda: Portada, insignias, CTA, listas y compatibilidad */}
             <div className="space-y-4 lg:col-span-5">

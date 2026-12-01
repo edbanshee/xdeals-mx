@@ -70,8 +70,8 @@ function getEffectiveSortPrice(deal: GameDeal): number {
 
 function CatalogSkeleton({ isSidebarOpen }: { isSidebarOpen: boolean }) {
   const gridClasses = isSidebarOpen
-    ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-    : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+    ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+    : 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
   return (
     <div
@@ -83,13 +83,13 @@ function CatalogSkeleton({ isSidebarOpen }: { isSidebarOpen: boolean }) {
           key={idx}
           className="overflow-hidden rounded-xl border border-[#2B303B] bg-[#1A1D22]"
         >
-          <div className="aspect-[4/3] w-full animate-pulse bg-[#22262E]" />
-          <div className="space-y-3 p-3.5">
-            <div className="h-4 w-3/4 animate-pulse rounded bg-[#2B303B]" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-[#2B303B]/70" />
-            <div className="flex items-center justify-between border-t border-[#2B303B] pt-4">
-              <div className="h-5 w-24 animate-pulse rounded bg-[#2B303B]" />
-              <div className="h-3 w-16 animate-pulse rounded bg-[#2B303B]/70" />
+          <div className="aspect-[16/10] w-full animate-pulse bg-[#22262E] sm:aspect-[4/3]" />
+          <div className="space-y-2 p-2 sm:space-y-3 sm:p-3.5">
+            <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#2B303B] sm:h-4" />
+            <div className="h-2.5 w-1/2 animate-pulse rounded bg-[#2B303B]/70 sm:h-3" />
+            <div className="flex items-center justify-between border-t border-[#2B303B] pt-2.5 sm:pt-4">
+              <div className="h-4 w-16 animate-pulse rounded bg-[#2B303B] sm:h-5 sm:w-24" />
+              <div className="h-2.5 w-10 animate-pulse rounded bg-[#2B303B]/70 sm:h-3 sm:w-16" />
             </div>
           </div>
         </div>
@@ -482,8 +482,8 @@ export default function App() {
   };
 
   const catalogGridClasses = isDesktopSidebarOpen
-    ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-    : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+    ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+    : 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
   const activeUserNotice =
     authError || listsError || (isAdmin ? curationsError : null);
@@ -539,7 +539,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="mx-auto flex w-full max-w-[1920px] flex-1 items-start gap-6 px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-[1920px] flex-1 items-start gap-4 px-2.5 py-3 sm:gap-6 sm:px-6 sm:py-5 lg:px-8">
         {/* Barra lateral izquierda colapsable (escritorio) + drawer móvil */}
         <FilterSidebar
           filters={filters}

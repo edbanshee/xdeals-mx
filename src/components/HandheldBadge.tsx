@@ -38,9 +38,12 @@ export function HandheldBadge({
   const sizeClasses =
     size === 'md'
       ? 'gap-1.5 rounded-md px-2.5 py-1 text-xs'
-      : 'gap-1 rounded px-2 py-0.5 text-[11px]';
+      : 'max-w-full gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] leading-tight sm:gap-1 sm:px-2 sm:text-[11px]';
 
-  const iconClasses = size === 'md' ? 'h-3.5 w-3.5 shrink-0' : 'h-3 w-3 shrink-0';
+  const iconClasses =
+    size === 'md'
+      ? 'h-3.5 w-3.5 shrink-0'
+      : 'h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3';
 
   return (
     <span
@@ -48,7 +51,7 @@ export function HandheldBadge({
       className={`inline-flex items-center font-medium whitespace-nowrap ${sizeClasses} ${meta.badgeClasses}`}
     >
       <HandheldStatusIcon status={status} className={iconClasses} />
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
     </span>
   );
 }

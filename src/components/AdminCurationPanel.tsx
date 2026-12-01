@@ -366,7 +366,7 @@ export function AdminCurationPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-curation-title"
@@ -377,33 +377,33 @@ export function AdminCurationPanel({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl">
+      <div className="relative z-10 flex h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl sm:h-[92vh]">
         {/* Encabezado */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2B303B] px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1D2C24] text-[#78C894]">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#2B303B] px-3.5 py-3 sm:gap-3 sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D2C24] text-[#78C894] sm:h-9 sm:w-9">
+              <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <h2
                 id="admin-curation-title"
-                className="truncate font-display text-base font-bold text-[#F2F4F7] sm:text-lg"
+                className="truncate font-display text-sm font-bold text-[#F2F4F7] sm:text-lg"
               >
                 Administrador de Curación Play Anywhere
               </h2>
-              <p className="text-xs text-[#A3AAB5]">
+              <p className="hidden text-xs text-[#A3AAB5] sm:block">
                 Tus etiquetas y descartes viven en Firestore por Xbox Product ID
                 sin interferir con el sync diario.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               disabled={curationsList.length === 0}
               onClick={handleExportCsv}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2B303B] bg-[#22262E] px-2.5 text-xs font-medium text-[#D1D5DB] transition-colors hover:bg-[#2B303B] hover:text-white disabled:opacity-40"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2B303B] bg-[#22262E] px-2 text-xs font-medium text-[#D1D5DB] transition-colors hover:bg-[#2B303B] hover:text-white disabled:opacity-40 sm:px-2.5"
               title="Exportar curaciones a CSV"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-[#78C894]" />
@@ -414,7 +414,7 @@ export function AdminCurationPanel({
               type="button"
               disabled={curationsList.length === 0}
               onClick={handleExportJson}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2B303B] bg-[#22262E] px-2.5 text-xs font-medium text-[#D1D5DB] transition-colors hover:bg-[#2B303B] hover:text-white disabled:opacity-40"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2B303B] bg-[#22262E] px-2 text-xs font-medium text-[#D1D5DB] transition-colors hover:bg-[#2B303B] hover:text-white disabled:opacity-40 sm:px-2.5"
               title="Exportar respaldo JSON"
             >
               <Download className="h-3.5 w-3.5 text-[#7EAAD8]" />
@@ -433,11 +433,11 @@ export function AdminCurationPanel({
         </div>
 
         {/* Barra de pestañas y buscador */}
-        <div className="flex flex-col gap-3 border-b border-[#2B303B] bg-[#14171C] px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2 border-b border-[#2B303B] bg-[#14171C] px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3 lg:flex-row lg:items-center lg:justify-between">
           <div
             role="tablist"
             aria-label="Vistas de curación"
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-1.5 sm:overflow-visible sm:pb-0"
           >
             {tabs.map((tab) => {
               const selected = activeTab === tab.id;
@@ -452,7 +452,7 @@ export function AdminCurationPanel({
                     setPage(1);
                     setEditingProductId(null);
                   }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     selected
                       ? 'bg-[#262B35] text-white'
                       : 'text-[#A3AAB5] hover:bg-[#22262E] hover:text-[#F2F4F7]'
@@ -463,7 +463,7 @@ export function AdminCurationPanel({
                   )}
                   <span>{tab.label}</span>
                   {typeof tab.count === 'number' && (
-                    <span className="rounded bg-[#1A1D22] px-1.5 py-0.5 text-[11px] tabular-nums text-[#9AA2B0]">
+                    <span className="rounded bg-[#1A1D22] px-1 py-0.5 text-[10px] tabular-nums text-[#9AA2B0] sm:px-1.5 sm:text-[11px]">
                       {tab.count.toLocaleString('es-MX')}
                     </span>
                   )}

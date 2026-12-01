@@ -39,11 +39,13 @@ export function CurationBadge({ curation, size = 'sm' }: CurationBadgeProps) {
 
   const sizeClasses =
     size === 'sm'
-      ? 'px-2 py-0.5 text-[11px] gap-1 rounded'
+      ? 'max-w-full px-1.5 py-0.5 text-[9.5px] leading-tight gap-0.5 rounded sm:px-2 sm:text-[11px] sm:gap-1'
       : 'px-2.5 py-1 text-xs gap-1.5 rounded-md';
 
   const iconClasses =
-    size === 'sm' ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0';
+    size === 'sm'
+      ? 'h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3'
+      : 'h-3.5 w-3.5 shrink-0';
 
   return (
     <span
@@ -54,7 +56,7 @@ export function CurationBadge({ curation, size = 'sm' }: CurationBadgeProps) {
         status={meta.effectiveStatus}
         className={iconClasses}
       />
-      <span>{meta.shortLabel}</span>
+      <span className="truncate">{meta.shortLabel}</span>
     </span>
   );
 }

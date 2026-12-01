@@ -7,6 +7,7 @@ import {
   Loader2,
   LogIn,
   Plus,
+  X,
 } from 'lucide-react';
 import { useUserLists } from '../contexts/UserListsContext';
 import { sanitizeProductId } from '../services/listsService';
@@ -195,9 +196,9 @@ export function CardQuickListsBar({
   return (
     <div
       ref={containerRef}
-      className="relative rounded-b-[11px] border-t border-[#2B303B] bg-[#16191E] px-2.5 py-2"
+      className="relative rounded-b-[11px] border-t border-[#2B303B] bg-[#16191E] px-1.5 py-1.5 sm:px-2.5 sm:py-2"
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5">
         {/* Botón rápido 1: Ya lo tengo */}
         <button
           type="button"
@@ -212,7 +213,7 @@ export function CardQuickListsBar({
           onClick={() => {
             void handleToggleOwned();
           }}
-          className={`inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] disabled:opacity-60 ${
+          className={`inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] disabled:opacity-60 sm:h-8 sm:rounded-lg sm:px-2 ${
             isOwned
               ? 'bg-[#1D2C24] text-[#78C894] hover:bg-[#24382D]'
               : 'bg-[#20242C] text-[#A3AAB5] hover:bg-[#282D37] hover:text-[#F2F4F7]'
@@ -229,7 +230,7 @@ export function CardQuickListsBar({
               aria-hidden="true"
             />
           )}
-          <span className="truncate">Lo tengo</span>
+          <span className="hidden truncate sm:inline">Lo tengo</span>
         </button>
 
         {/* Botón rápido 2: Deseados */}
@@ -246,7 +247,7 @@ export function CardQuickListsBar({
           onClick={() => {
             void handleToggleWishlist();
           }}
-          className={`inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] disabled:opacity-60 ${
+          className={`inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] disabled:opacity-60 sm:h-8 sm:rounded-lg sm:px-2 ${
             isWishlisted
               ? 'bg-[#202935] text-[#7EAAD8] hover:bg-[#273342]'
               : 'bg-[#20242C] text-[#A3AAB5] hover:bg-[#282D37] hover:text-[#F2F4F7]'
@@ -265,7 +266,7 @@ export function CardQuickListsBar({
               aria-hidden="true"
             />
           )}
-          <span className="truncate">Deseado</span>
+          <span className="hidden truncate sm:inline">Deseado</span>
         </button>
 
         {/* Botón rápido 3: + Listas (selector de cualquier lista) */}
@@ -279,7 +280,7 @@ export function CardQuickListsBar({
               : 'Añadir a cualquier lista'
           }
           onClick={() => setIsPopoverOpen((prev) => !prev)}
-          className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] ${
+          className={`inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894] sm:h-8 sm:flex-none sm:shrink-0 sm:rounded-lg sm:px-2 ${
             customSavedCount > 0 || isPopoverOpen
               ? 'bg-[#262B35] text-[#F2F4F7] hover:bg-[#2E3440]'
               : 'bg-[#20242C] text-[#A3AAB5] hover:bg-[#282D37] hover:text-[#F2F4F7]'
@@ -293,54 +294,83 @@ export function CardQuickListsBar({
           ) : (
             <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
-          <span>Listas</span>
+          <span className="hidden sm:inline">Listas</span>
           {customSavedCount > 0 && (
-            <span className="rounded bg-[#1A1D22] px-1 py-0.25 text-[10px] font-bold text-[#7EAAD8] tabular-nums">
+            <span className="rounded bg-[#1A1D22] px-1 py-0.25 text-[9.5px] font-bold text-[#7EAAD8] tabular-nums sm:text-[10px]">
               {customSavedCount}
             </span>
           )}
         </button>
       </div>
 
-      {/* Selector flotante hacia arriba (evita recortes en el borde inferior) */}
+      {/* Selector de listas: hoja inferior centrada en móvil (sin recortes en 2 columnas) y popover hacia arriba en sm+ */}
       {isPopoverOpen && (
-        <div
-          role="dialog"
-          aria-label={`Listas para ${title}`}
-          className="absolute bottom-full right-0 z-30 mb-2 w-64 overflow-hidden rounded-xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl"
-        >
-          {!user ? (
-            <div className="p-3.5">
-              <p className="text-xs font-semibold text-[#F2F4F7]">
-                Guarda juegos en tus listas
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#A3AAB5]">
-                Inicia sesión con Google para marcar los que ya tienes, guardar
-                deseados o crear listas por saga.
-              </p>
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={async () => {
-                  await signInWithGoogle();
-                }}
-                className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#107C10] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#158A15] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
-              >
-                {isSigningIn ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>Continuar con Google</span>
-              </button>
-            </div>
-          ) : (
-            <div>
-              <div className="border-b border-[#2B303B] px-3 py-2">
-                <p className="truncate text-[11px] font-semibold text-[#A3AAB5]">
-                  Guardar en cualquier lista
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] sm:hidden"
+            onClick={() => setIsPopoverOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-label={`Listas para ${title}`}
+            className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-sm overflow-hidden rounded-xl border border-[#2B303B] bg-[#1A1D22] shadow-2xl sm:absolute sm:inset-auto sm:bottom-full sm:right-0 sm:z-30 sm:mx-0 sm:mb-2 sm:w-64 sm:max-w-none"
+          >
+            {!user ? (
+              <div className="p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#F2F4F7]">
+                    Guarda juegos en tus listas
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsPopoverOpen(false)}
+                    aria-label="Cerrar selector de listas"
+                    className="-mr-1 -mt-1 rounded p-1 text-[#8C94A3] hover:text-white sm:hidden"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#A3AAB5]">
+                  Inicia sesión con Google para marcar los que ya tienes, guardar
+                  deseados o crear listas por saga.
                 </p>
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={async () => {
+                    await signInWithGoogle();
+                  }}
+                  className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#107C10] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#158A15] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78C894]"
+                >
+                  {isSigningIn ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>Continuar con Google</span>
+                </button>
               </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between gap-2 border-b border-[#2B303B] px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-semibold text-[#A3AAB5]">
+                      Guardar en cualquier lista
+                    </p>
+                    <p className="truncate text-xs font-semibold text-[#F2F4F7] sm:hidden">
+                      {title}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPopoverOpen(false)}
+                    aria-label="Cerrar selector de listas"
+                    className="rounded p-1 text-[#8C94A3] hover:text-white sm:hidden"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
 
               <div className="max-h-52 space-y-0.5 overflow-y-auto p-1.5">
                 {lists.length === 0 ? (
@@ -417,9 +447,10 @@ export function CardQuickListsBar({
                   )}
                 </button>
               </form>
-            </div>
-          )}
-        </div>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
